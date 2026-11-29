@@ -1,0 +1,68 @@
+# Publishes an update package for the Update button whenever a push to main raises the version
+# in package.json (or by hand: Actions ▸ Publish Update ▸ Run workflow). It's what
+# `npm run update-package` and `npm run publish-package` do on a computer, signed here with the
+# repository secret UPDATE_SIGNING_KEY (the Ed25519 private key whose public half is
+# electron/update-key.pem; the same key as KeyFinder's), so the key never has to be on one.
+# The package (Player's interface, app.asar) and latest.json go to the "updates" branch.
+# A version the branch already has is skipped. No build machine: it runs on Linux in about a minute.
+
+name: Publish Update
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json, .github/workflows/publish-update.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: publish-update
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Is this version new?
+        id: version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          published="$(git show origin/updates:latest.json 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).version)}catch{console.log('')}})" || true)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$published" = "$version" ]; then
+            echo "::notice::$version is already published; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install
+        if: steps.version.outputs.skip != 'true'
+        run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Make the signed update package
+        if: steps.version.outputs.skip != 'true'
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "::error::The repository secret UPDATE_SIGNING_KEY isn't set (Settings ▸ Secrets and variables ▸ Actions): the Update button only installs signed packages. Its value is the same as KeyFinder's."
+            exit 1
+          fi
+          npm run update-package
+      - name: Publish it to the updates branch
+        if: steps.version.outputs.skip != 'true'
+        env:
+          TOKEN: ${{ github.token }}
+          UPDATE_COMMIT_TRAILERS: ${{ format('Published by the Publish Update workflow, run {0}', github.run_id) }}
+        run: |
+          # publish-package pushes from a fresh clone of its own: give git the workflow's token for GitHub.
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          npm run publish-package

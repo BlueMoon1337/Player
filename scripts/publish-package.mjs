@@ -4,6 +4,10 @@
 //   npm run update-package       (with UPDATE_SIGNING_KEY set: the Update button only takes signed packages)
 //   npm run publish-package      → commits it to the "updates" branch and pushes it
 //
+// Or let GitHub do both: the Publish Update workflow (.github/workflows/publish-update.yml) runs
+// them whenever a push to main raises the version, signing with the repository's
+// UPDATE_SIGNING_KEY secret.
+//
 // The updates branch holds latest.json and Player-<version>-update.zip (older zips stay in its
 // history). Player reads them from GitHub's public file address, so no token is needed while the
 // repository is public. Pushing needs only the git access you push main with.

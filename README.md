@@ -172,7 +172,9 @@ The desktop app's **Update** button installs new versions of Player without buil
 
 **From a zip, and Go Back.** The Update window's **From a Zip** part installs a package without GitHub: **Install from Zip…** takes a `Player-<version>-update.zip` (or a release's Mac zip, or on Windows a zip holding the installer). It says whether the package is signed with Player's release key; an unsigned, older or same-version one installs only with **Install Anyway**. **Previous Version ▸ Go Back** puts back the version kept from before the last update (and keeps the one it leaves, so you can come back). An AppImage can't take packages; it's updated whole.
 
-**Publishing a release without GitHub Actions** (the usual way: no build minutes):
+**Publishing a release** (the usual way): raise `version` in `package.json` and push it to `main`. The **Publish Update** workflow (`.github/workflows/publish-update.yml`) builds the update package, signs it with the repository secret `UPDATE_SIGNING_KEY` (the private key whose public half is `electron/update-key.pem`, the same as KeyFinder's) and puts it on the `updates` branch, in about a minute. A version already published is skipped; without the secret it stops and says so.
+
+**Publishing from a computer** instead, with the private key there:
 
 ```sh
 npm version minor --no-git-tag-version        # or set "version" in package.json; commit and push it
