@@ -1,11 +1,11 @@
 {
-  "version": "1.4.10",
-  "notes": "- New console question: wait while the pad plays too\n- Console and Lumen links: open the network only when needed; save consoles safely\n- Fix Lumen and console connectivity: local Lumen, blocked, Forget, search, closed window",
-  "date": "2026-11-23T00:38:48.875Z",
+  "version": "1.4.11",
+  "notes": "- Version 1.4.11, published by GitHub Actions (Publish Update workflow)\n- Guide cues in a natural recorded voice, on the beat",
+  "date": "2026-11-29T22:44:25.237Z",
   "interface": {
-    "file": "Player-1.4.10-update.zip",
-    "sha512": "f5e2a715164b00e235a9bf6c6b30a40ff99cfa44677fbcb67550e94b75331b08963d8cb64ce9d5c286bfa00353eee0b37a24105e85fe005c3c3fac0cb3702521",
+    "file": "Player-1.4.11-update.zip",
+    "sha512": "168d6c10d36a869206ee672fa26093736a0d0667db17239ced5a242044bec99b4e57d7bf2896b2cd7960d1df704c3798300802c12c4c73973f5963610edf4f7e",
     "electron": "44.7.0",
-    "signature": "oUH3H1sEaXw6kYi6MVxSmuFUQpHKh7GQyH7mhpFQz0IgMJZGIN43r9UM9uAgNpyl8/alWdGa9DVnIZctjS89Bw=="
+    "signature": "UE5UzVzaT6GB5eBUt3UzDmivycieA0R6WfaYdWZaofp7Jda9lp6XshhVaotqwR1BgprVlZlI+3bKMPxZ/y1jBA=="
   }
 }
