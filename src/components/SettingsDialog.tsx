@@ -323,18 +323,11 @@ export function SettingsDialog(p: Props) {
           title="Guide Cue Language"
           desc={
             desktop
-              ? 'Spoken section cues a bar ahead of each section, in this computer’s voices'
-              : 'Spoken section cues need the desktop app'
+              ? 'Spoken section cues a bar ahead of each section, in a natural recorded voice (unusual section names in this computer’s voice)'
+              : 'Spoken section cues a bar ahead of each section, in a natural recorded voice (the usual section names; the desktop app speaks any name)'
           }
-          disabled={!desktop}
         >
-          <Choice
-            label="Guide Cue Language"
-            value={desktop ? s.cueLanguage : 'off'}
-            options={CUE_LANGUAGES}
-            disabled={!desktop}
-            set={(v) => setSetting('cueLanguage', v)}
-          />
+          <Choice label="Guide Cue Language" value={s.cueLanguage} options={CUE_LANGUAGES} set={(v) => setSetting('cueLanguage', v)} />
         </Row>
         <Row title="Song Specific Buses" desc="Bus levels, mute and solo are kept per song">
           <Switch label="Song Specific Buses" on={s.songSpecificBuses} set={(v) => setSetting('songSpecificBuses', v)} />

@@ -84,6 +84,47 @@ export function songCuePhrases(song: Song, lang: Lang, countIn: boolean): string
   return [...out]
 }
 
+/**
+ * A recording made ready to place on a beat: the silence a voice leaves before and after the word
+ * cut away (so the word starts on the beat, not a little after it), a few milliseconds of fade at
+ * each end, and the level evened out, so every word, recorded or spoken by the computer, is as
+ * loud as the next.
+ */
+export function prepareCue(ctx: BaseAudioContext, sample: AudioBuffer): AudioBuffer {
+  const sr = sample.sampleRate
+  const src = sample.getChannelData(0)
+  let peak = 0
+  for (const v of src) peak = Math.max(peak, Math.abs(v))
+  if (!peak) return sample
+  const floor = peak * 0.01 // 40 dB under the peak
+  let a = 0
+  while (a < src.length && Math.abs(src[a]) < floor) a++
+  let b = src.length - 1
+  while (b > a && Math.abs(src[b]) < floor) b--
+  a = Math.max(0, a - Math.round(0.004 * sr))
+  b = Math.min(src.length, b + Math.round(0.06 * sr))
+  const y = src.slice(a, b)
+  const fadeIn = Math.min(y.length, Math.round(0.003 * sr))
+  const fadeOut = Math.min(y.length, Math.round(0.03 * sr))
+  for (let i = 0; i < fadeIn; i++) y[i] *= i / fadeIn
+  for (let i = 0; i < fadeOut; i++) y[y.length - 1 - i] *= i / fadeOut
+  // The voiced part's level to -20 dBFS, never peaking above -1 dBFS.
+  let sum = 0
+  let n = 0
+  for (const v of y) {
+    if (Math.abs(v) > peak * 0.1) {
+      sum += v * v
+      n++
+    }
+  }
+  const rms = n ? Math.sqrt(sum / n) : peak
+  const gain = Math.min(0.1 / rms, 0.891 / peak)
+  for (let i = 0; i < y.length; i++) y[i] *= gain
+  const out = ctx.createBuffer(1, Math.max(1, y.length), sr)
+  out.copyToChannel(y, 0)
+  return out
+}
+
 /** Mixes a (possibly differently sampled) recording into `data` at `at` seconds. */
 function place(data: Float32Array, sr: number, at: number, sample: AudioBuffer) {
   const src = sample.getChannelData(0)
@@ -100,7 +141,8 @@ function place(data: Float32Array, sr: number, at: number, sample: AudioBuffer) 
 
 /**
  * The cue track for a song: each section's cue a bar before it (a section within the first bar
- * gets none), and with `countIn` the rest of that bar counted on the beats.
+ * gets none), and with `countIn` the rest of that bar counted on the beats (a beat the section's
+ * name is still being said on is skipped).
  */
 export function renderCues(
   ctx: BaseAudioContext,
@@ -128,12 +170,22 @@ export function renderCues(
     const shift = bar - at
     if (!phrase || at < -0.01) continue
     const sample = samples.get(phrase)
-    if (sample) place(data, sr, Math.max(0, at), sample)
+    // When what's said ends: a count word whose beat comes before then isn't said, as a person
+    // calling it would let "Verse one" run into the bar and count on from "three".
+    // (The last tenth of a second of a recording is the word dying away: a count may start over it.)
+    let busyUntil = -Infinity
+    if (sample) {
+      place(data, sr, Math.max(0, at), sample)
+      busyUntil = Math.max(0, at) + sample.duration - 0.1
+    }
     if (!countIn) continue
     const words = countWords(lang, beats.length)
     beats.slice(1).forEach((b, k) => {
       const c = words[k] && samples.get(words[k])
-      if (c) place(data, sr, b.time - shift, c)
+      const t = b.time - shift
+      if (!c || t < busyUntil) return
+      place(data, sr, t, c)
+      busyUntil = t + c.duration - 0.1
     })
   }
   return buf

@@ -1,6 +1,7 @@
 /**
- * Spoken section cues ("Chorus", "two, three, four"), made with the computer's own voices: `say`
- * on a Mac, the Windows speech voices, or espeak on Linux. Each phrase is rendered once per
+ * Spoken section cues ("Chorus", "two, three, four") for section names Player has no recording of
+ * (src/audio/guideCues.ts), made with the computer's own voices: `say` on a Mac (its Premium or
+ * Enhanced voices when they're installed), the Windows speech voices, or espeak on Linux. Each phrase is rendered once per
  * language to a WAV in <userData>/cues/<language>/ and served as app://player/cues/<language>/<file>.
  */
 import { execFile } from 'node:child_process'
@@ -11,14 +12,24 @@ import path from 'node:path'
 export const CUE_LANGUAGES = ['en-female', 'en-male', 'es', 'pt', 'fr'] as const
 export type CueLanguage = (typeof CUE_LANGUAGES)[number]
 
-/** Mac voices to try, best first; any voice of the language will do after these. */
+/**
+ * Mac voices to try, best first; any voice of the language will do after these. Each name's
+ * Premium, then Enhanced, download is taken over the voice it improves (System Settings ▸
+ * Accessibility ▸ Spoken Content ▸ System Voice ▸ Manage Voices adds them).
+ */
 const MAC_VOICES: Record<CueLanguage, { names: string[]; locale: string }> = {
-  'en-female': { names: ['Samantha', 'Karen', 'Moira', 'Tessa', 'Allison', 'Ava', 'Susan', 'Victoria', 'Zoe'], locale: 'en' },
-  'en-male': { names: ['Daniel', 'Alex', 'Tom', 'Aaron', 'Oliver', 'Fred', 'Rishi'], locale: 'en' },
-  es: { names: ['Mónica', 'Monica', 'Paulina', 'Jorge', 'Juan', 'Diego'], locale: 'es' },
-  pt: { names: ['Luciana', 'Joana', 'Felipe', 'Catarina'], locale: 'pt' },
-  fr: { names: ['Thomas', 'Amélie', 'Amelie', 'Audrey', 'Aurélie'], locale: 'fr' },
+  'en-female': { names: ['Ava', 'Zoe', 'Allison', 'Samantha', 'Susan', 'Karen', 'Moira', 'Tessa', 'Serena', 'Kate'], locale: 'en' },
+  'en-male': { names: ['Evan', 'Nathan', 'Tom', 'Alex', 'Daniel', 'Oliver', 'Aaron', 'Lee', 'Rishi'], locale: 'en' },
+  es: { names: ['Mónica', 'Monica', 'Paulina', 'Marisol', 'Jorge', 'Juan', 'Diego'], locale: 'es' },
+  pt: { names: ['Luciana', 'Fernanda', 'Joana', 'Felipe', 'Catarina'], locale: 'pt' },
+  fr: { names: ['Audrey', 'Aurélie', 'Amélie', 'Amelie', 'Thomas'], locale: 'fr' },
 }
+
+/** Mac voices made for fun or effect, never used for cues ("Bad News", "Zarvox", the robotic Eloquence voices). */
+const NOVELTY = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Deranged|Good News|Hysterical|Jester|Junior|Kathy|Organ|Pipe Organ|Princess|Ralph|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Grandma|Grandpa|Eddy|Flo|Reed|Rocko|Sandy|Shelley)\b/
+
+/** Premium beats Enhanced beats the plain voice. */
+const quality = (name: string) => (/\(Premium\)/.test(name) ? 2 : /\(Enhanced\)/.test(name) ? 1 : 0)
 
 const WIN_CULTURE: Record<CueLanguage, { culture: string; gender: string }> = {
   'en-female': { culture: 'en', gender: 'Female' },
@@ -39,7 +50,7 @@ const run = (cmd: string, args: string[], env?: NodeJS.ProcessEnv) =>
 
 let macVoiceList: { name: string; locale: string }[] | null = null
 
-async function macVoice(lang: CueLanguage): Promise<string> {
+export async function macVoice(lang: CueLanguage): Promise<string> {
   if (!macVoiceList) {
     const out = await run('say', ['-v', '?'])
     macVoiceList = out
@@ -49,11 +60,21 @@ async function macVoice(lang: CueLanguage): Promise<string> {
       .map((m) => ({ name: m[1].trim(), locale: m[2] }))
   }
   const want = MAC_VOICES[lang]
-  const named = want.names.find((n) => macVoiceList!.some((v) => v.name === n))
-  if (named) return named
-  const any = macVoiceList.find((v) => v.locale.startsWith(want.locale))
-  if (!any) throw new Error(`there's no ${want.locale} voice on this Mac (add one in System Settings ▸ Accessibility ▸ Spoken Content)`)
-  return any.name
+  const usable = macVoiceList.filter((v) => v.locale.startsWith(want.locale) && !NOVELTY.test(v.name))
+  // The named voices (the right kind: a male one for "English - Male"), the best download first
+  // ("Ava (Premium)" over "Samantha"), then in their order; then any other voice of the language.
+  const base = (name: string) => name.replace(/\s*\((Premium|Enhanced)\)$/, '')
+  const rank = (v: { name: string }) => {
+    const i = want.names.indexOf(base(v.name))
+    return [i < 0 ? 1 : 0, -quality(v.name), i < 0 ? 0 : i] as const
+  }
+  const best = [...usable].sort((a, b) => {
+    const ra = rank(a)
+    const rb = rank(b)
+    return ra[0] - rb[0] || ra[1] - rb[1] || ra[2] - rb[2]
+  })[0]
+  if (!best) throw new Error(`there's no ${want.locale} voice on this Mac (add one in System Settings ▸ Accessibility ▸ Spoken Content)`)
+  return best.name
 }
 
 const WIN_SCRIPT = `
@@ -70,7 +91,7 @@ $s.Dispose()
 
 async function speak(lang: CueLanguage, text: string, out: string) {
   if (process.platform === 'darwin') {
-    await run('say', ['-v', await macVoice(lang), '-o', out, '--file-format=WAVE', '--data-format=LEI16@22050', text])
+    await run('say', ['-v', await macVoice(lang), '-o', out, '--file-format=WAVE', '--data-format=LEI16@44100', text])
   } else if (process.platform === 'win32') {
     const { culture, gender } = WIN_CULTURE[lang]
     try {
@@ -115,7 +136,8 @@ export async function renderCues(root: string, lang: CueLanguage, phrases: strin
   await fs.mkdir(dir, { recursive: true })
   const files: Record<string, string> = {}
   for (const phrase of phrases) {
-    const file = `${createHash('sha1').update(`${lang}\n${phrase}`).digest('hex').slice(0, 20)}.wav`
+    // v2: better voices chosen, at 44.1 kHz (made again rather than reusing the old ones).
+    const file = `${createHash('sha1').update(`v2\n${lang}\n${phrase}`).digest('hex').slice(0, 20)}.wav`
     const out = path.join(dir, file)
     const exists = await fs
       .stat(out)

@@ -39,7 +39,8 @@ import {
 } from './library/store'
 import { type MenuCommand, desktop } from './platform'
 import { useSettings } from './settings'
-import { renderCues, songCuePhrases } from './audio/cues'
+import { prepareCue, renderCues, songCuePhrases } from './audio/cues'
+import { guideCueUrl, guideCues } from './audio/guideCues'
 import { fadeOut, songEnd as heardEnd } from './audio/arrangement'
 import { decodeAudio, freeMemory } from './audio/decoder'
 import { type ExportFormat, type PadRecord, type SongEndSetting, cueUrl, padUrl } from './platform/types'
@@ -472,35 +473,48 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [song?.id, song?.pad, padSound, importedPads, version])
 
-  // Spoken section cues (Guide Cue Language, Count Into Each Section): made by the desktop app's
-  // voices for the loaded song, and again when its sections or tempo change.
+  // Spoken section cues (Guide Cue Language, Count Into Each Section) for the loaded song, made
+  // again when its sections or tempo change: Player's own recordings (src/audio/guideCues.ts)
+  // wherever there's one, the desktop app's voice for any other section name.
   const cueSamples = useRef(new Map<string, AudioBuffer>())
   useEffect(() => {
     const lang = settings.cueLanguage
-    if (!song || lang === 'off' || !desktop) return void engine.setCues(null)
+    if (!song || lang === 'off') return void engine.setCues(null)
     let stale = false
     const countIn = settings.countIntoSections
     const phrases = songCuePhrases(song, lang, countIn)
     void (async () => {
+      const idx = await guideCues()
+      const recorded = new Map(phrases.map((p) => [p, guideCueUrl(idx, lang, p)]))
+      const rest = phrases.filter((p) => !recorded.get(p))
+      let files: Record<string, string> = {}
+      let problem: string | null = null
+      if (rest.length && desktop) {
+        try {
+          files = await desktop.cues.render(lang, rest)
+        } catch (e) {
+          // The recorded cues still play; only these names go unspoken.
+          problem = (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+        }
+      }
       try {
-        const files = await desktop!.cues.render(lang, phrases)
         const samples = new Map<string, AudioBuffer>()
         for (const p of phrases) {
-          const key = `${lang}\n${p}`
-          let buf = cueSamples.current.get(key)
-          if (!buf && files[p]) {
-            buf = (await decodeAudio(engine.ctx, cueUrl(lang, files[p]))).buffer
-            cueSamples.current.set(key, buf)
+          const url = recorded.get(p) ?? (files[p] ? cueUrl(lang, files[p]) : null)
+          if (!url) continue
+          let buf = cueSamples.current.get(url)
+          if (!buf) {
+            buf = prepareCue(engine.ctx, (await decodeAudio(engine.ctx, url)).buffer)
+            cueSamples.current.set(url, buf)
           }
-          if (buf) samples.set(p, buf)
+          samples.set(p, buf)
         }
-        if (!stale && engine.currentSong === song) engine.setCues(renderCues(engine.ctx, song, lang, countIn, samples))
+        if (!stale && engine.currentSong === song) engine.setCues(samples.size ? renderCues(engine.ctx, song, lang, countIn, samples) : null)
       } catch (e) {
-        if (stale) return
-        engine.setCues(null)
-        const why = (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-        setNotice({ kind: 'warn', text: `Couldn't make spoken cues: ${why}` })
+        problem ??= (e as Error).message
+        if (!stale) engine.setCues(null)
       }
+      if (problem && !stale) setNotice({ kind: 'warn', text: `Couldn't make all the spoken cues: ${problem}` })
     })()
     return () => {
       stale = true
