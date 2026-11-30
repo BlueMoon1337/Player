@@ -141,6 +141,8 @@ export interface MenuItem {
   danger?: boolean
   /** Shown greyed on the right, e.g. "⌫". */
   hint?: string
+  /** A colour dot before the label (Section ▸ Color). */
+  swatch?: string
   submenu?: MenuItem[]
 }
 export type MenuEntry = MenuItem | 'separator'
@@ -215,7 +217,10 @@ export function ContextMenuHost() {
         <div key={i} className="ctx-sep" />
       ) : it.submenu ? (
         <div key={i} className={`ctx-item has-sub ${it.disabled ? 'disabled' : ''}`} onMouseEnter={fitSubmenu}>
-          <span>{it.label}</span>
+          <span className="ctx-label">
+            {it.swatch && <span className="ctx-swatch" style={{ background: it.swatch }} aria-hidden="true" />}
+            {it.label}
+          </span>
           <span className="ctx-hint">▸</span>
           {!it.disabled && <div className="ctx-menu ctx-submenu">{render(it.submenu)}</div>}
         </div>
@@ -229,7 +234,10 @@ export function ContextMenuHost() {
             it.onClick?.()
           }}
         >
-          <span>{it.label}</span>
+          <span className="ctx-label">
+            {it.swatch && <span className="ctx-swatch" style={{ background: it.swatch }} aria-hidden="true" />}
+            {it.label}
+          </span>
           {it.hint && <span className="ctx-hint">{it.hint}</span>}
         </button>
       ),

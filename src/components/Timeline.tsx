@@ -9,7 +9,7 @@ import {
   formatTime,
   nextSectionName,
   sectionAbbrev,
-  sectionColor,
+  colorOf,
   sectionEnd,
   uid,
 } from '../audio/types'
@@ -17,6 +17,7 @@ import { UNDO_KEY, showNote } from '../library/history'
 import { getSettings, useSettings } from '../settings'
 import { type MenuEntry, type MenuItem, promptDialog, showContextMenu } from './Ask'
 import { FadeOverlay } from './FadeOverlay'
+import { sectionColorItems } from './sectionColorMenu'
 import { LoopForeverIcon, LoopOnceIcon } from './LoopIcons'
 
 interface Props {
@@ -178,9 +179,9 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
       for (const { section: s, start, end } of heardSections(song)) {
         const x0 = x(start)
         const x1 = x(end)
-        g.fillStyle = sectionColor(s.name) + '2a'
+        g.fillStyle = colorOf(s) + '2a'
         g.fillRect(x0, 0, x1 - x0, h)
-        g.fillStyle = sectionColor(s.name)
+        g.fillStyle = colorOf(s)
         g.fillRect(x0, 0, 2, h)
       }
       if (peaks) {
@@ -188,7 +189,7 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
         for (const { section: s, start, end } of heardSections(song)) {
           const x0 = Math.floor(x(start))
           const x1 = Math.ceil(x(end))
-          g.fillStyle = sectionColor(s.name) + 'd0'
+          g.fillStyle = colorOf(s) + 'd0'
           for (let px = x0; px < x1; px++) {
             const v = peakAt(song, peaks, px, w)
             const amp = Math.max(0.5, v * (h * 0.42))
@@ -283,7 +284,7 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
                   <div
                     key={s.id}
                     className={`section-label smap-block ${looping ? 'looping' : ''} ${state.pendingJump?.sectionId === s.id ? 'pending' : ''}`}
-                    style={{ left: `${left}%`, width: `${width}%`, ['--c' as string]: sectionColor(s.name) }}
+                    style={{ left: `${left}%`, width: `${width}%`, ['--c' as string]: colorOf(s) }}
                     onContextMenu={(e) => showContextMenu(e, menu)}
                   >
                     <button
@@ -355,7 +356,7 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
                 <div
                   key={s.id}
                   className={`section-label ${looping ? 'looping' : ''} ${pending ? 'pending' : ''}`}
-                  style={{ left: `${left}%`, width: `${width}%`, ['--c' as string]: sectionColor(s.name) }}
+                  style={{ left: `${left}%`, width: `${width}%`, ['--c' as string]: colorOf(s) }}
                 >
                   <button
                     className="section-jump"
@@ -554,6 +555,7 @@ function sectionMenu(song: Song, i: number, engine: Engine, edit: Edit, looping:
           (name) => name && edit('Rename Section', () => (s.name = name)),
         ),
     },
+    { label: 'Color', swatch: colorOf(s), submenu: sectionColorItems(s, edit) },
     {
       label: 'Move Start to Playhead',
       disabled: i === 0,

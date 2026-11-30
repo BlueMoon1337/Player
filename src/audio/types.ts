@@ -12,6 +12,8 @@ export interface Section {
    * stops there (arrangement.ts). Only the first section with one counts.
    */
   fadeOut?: number
+  /** A colour chosen for it ("#ea580c"), one of SECTION_PALETTE; unset, it's coloured by its name (sectionColor). */
+  color?: string
 }
 
 export interface Stem {
@@ -176,6 +178,30 @@ export function sectionColor(name: string): string {
   if (n.startsWith('inst') || n.startsWith('interlude')) return '#0891b2'
   if (n.startsWith('outro') || n.startsWith('ending')) return '#7c3aed'
   return '#64748b'
+}
+
+/** The colours a section can be given (Section ▸ Color): Playback's, and a few more. */
+export const SECTION_PALETTE: { name: string; color: string }[] = [
+  { name: 'Red', color: '#dc2626' },
+  { name: 'Orange', color: '#ea580c' },
+  { name: 'Amber', color: '#d97706' },
+  { name: 'Yellow', color: '#ca8a04' },
+  { name: 'Green', color: '#16a34a' },
+  { name: 'Teal', color: '#0d9488' },
+  { name: 'Cyan', color: '#0891b2' },
+  { name: 'Blue', color: '#2563eb' },
+  { name: 'Indigo', color: '#6366f1' },
+  { name: 'Purple', color: '#7c3aed' },
+  { name: 'Pink', color: '#db2777' },
+  { name: 'Gray', color: '#64748b' },
+]
+
+/** A colour a section may keep: "#" and six hex digits. */
+export const isSectionColor = (c: unknown): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
+
+/** A section's colour: the one chosen for it, else its name's (sectionColor). */
+export function colorOf(s: Pick<Section, 'name' | 'color'>): string {
+  return isSectionColor(s.color) ? s.color : sectionColor(s.name)
 }
 
 /** Section types offered when adding one; the numbered ones count up (Verse 1, Verse 2…). */

@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { Section } from '../src/audio/types'
 import type { LibraryData, LibraryState, PadRecord, SetlistRecord, SongEnd, SongRecord } from '../src/platform/types'
+import { type Section, isSectionColor } from '../src/audio/types'
 
 const SONG_ENDS: SongEnd[] = ['cue', 'stay', 'link', 'overlap', 'crossfade']
 
@@ -93,6 +93,8 @@ function parseLibraryFile(raw: unknown): LibraryState | null {
             ...((x as { skip?: unknown }).skip === true ? { skip: true } : {}),
             // Fade Out: the song fades out over this many seconds, ending with this section.
             ...(fadeSeconds((x as { fadeOut?: unknown }).fadeOut) ? { fadeOut: fadeSeconds((x as { fadeOut?: unknown }).fadeOut)! } : {}),
+            // A colour chosen for it in this setlist.
+            ...(isSectionColor((x as { color?: unknown }).color) ? { color: (x as { color: string }).color.toLowerCase() } : {}),
           }))
         }
       }

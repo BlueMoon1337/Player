@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { type Song, formatTime, sectionAbbrev, sectionColor } from '../audio/types'
+import { type Song, formatTime, sectionAbbrev, colorOf } from '../audio/types'
 import { SONG_DRAG, librarySongs, useLibrary } from '../library/store'
 import { Popover } from './Popover'
 
@@ -236,7 +236,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
         {s.sections.length > 0 && (
           <div className="lp-sections" aria-label="Sections">
             {s.sections.map((sec) => (
-              <span key={sec.id} title={sec.name} style={{ background: sectionColor(sec.name) }}>
+              <span key={sec.id} title={sec.name} style={{ background: colorOf(sec) }}>
                 {sectionAbbrev(sec.name)}
               </span>
             ))}

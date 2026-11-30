@@ -6,8 +6,9 @@ import { useState } from 'react'
 import type { Engine } from '../audio/engine'
 import { FADE_DEFAULT, FADE_MAX, FADE_MIN, fadeOut, hasCuts, heardLength, playedLength, toHeard, toSong } from '../audio/arrangement'
 import { nearestBar } from '../audio/grid'
-import { type Song, sectionColor, sectionEnd, uid } from '../audio/types'
-import { promptDialog } from './Ask'
+import { type Song, colorOf, sectionEnd, uid } from '../audio/types'
+import { promptDialog, showContextMenu } from './Ask'
+import { sectionColorItems } from './sectionColorMenu'
 import { type SectionScope, ScopeBar } from './Timeline'
 
 const numbered = (name: string, n: number) => Array.from({ length: n }, (_, i) => `${name} ${i + 1}`)
@@ -171,7 +172,7 @@ export function SongSections({
           if (s.skip) {
             // Cut: its music is left out of this arrangement.
             return (
-              <div key={s.id} className="sec-row cut" role="listitem" style={{ ['--c' as string]: sectionColor(s.name) }}>
+              <div key={s.id} className="sec-row cut" role="listitem" style={{ ['--c' as string]: colorOf(s) }}>
                 <span className="sec-cut-name">{s.name}</span>
                 <span className="sec-cut-note">Cut · {formatStart(sectionEnd(song, i) - s.start).slice(0, 5)} of music left out</span>
                 <span className="dialog-actions-spacer" />
@@ -182,7 +183,16 @@ export function SongSections({
             )
           }
           return (
-            <div key={s.id} className="sec-row" role="listitem" style={{ ['--c' as string]: sectionColor(s.name) }}>
+            <div key={s.id} className="sec-row" role="listitem" style={{ ['--c' as string]: colorOf(s) }}>
+              <button
+                className="sec-color"
+                title={`Color of ${s.name}${s.color ? '' : ' (automatic: by its name)'}`}
+                aria-label={`Color of ${s.name}`}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect()
+                  showContextMenu({ clientX: r.left, clientY: r.bottom + 4, preventDefault() {} }, sectionColorItems(s, edit))
+                }}
+              />
               <select
                 className="sec-name"
                 aria-label="Section"
