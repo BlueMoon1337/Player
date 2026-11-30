@@ -76,8 +76,9 @@ export const CLICK_CHANNELS = [
   { id: 'q', name: '1/4' },
   { id: 'e', name: '1/8' },
   { id: 's', name: '1/16' },
-  // Spoken section cues (Settings ▸ Guide Cue Language), made by the desktop app.
-  { id: 'cues', name: 'Cues' },
+  // Spoken section cues (Settings ▸ Guide Cue Language). Not a part of the click: a strip of its own
+  // beside it, out where the Guide bus goes (left, with Auto Pan), at its own level.
+  { id: 'cues', name: 'Cue' },
 ] as const
 
 export type ClickChannelId = (typeof CLICK_CHANNELS)[number]['id']

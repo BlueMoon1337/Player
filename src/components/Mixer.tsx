@@ -243,10 +243,11 @@ export function Mixer(p: Props) {
   // A song playing its own click stem shows that instead of the generated click's parts.
   const generated = new Set(['accent', 'q', 'e', 's'])
   const clickBus = state.channels.find((c) => c.id === 'click')
-  // The Cues strip shows while there are spoken cues; a reference track only with Reference Track on.
-  const clickParts = state.channels.filter(
-    (c) => c.group === 'click' && c.id !== 'click' && !(state.audioClick && generated.has(c.id)) && (c.id !== 'cues' || state.cues),
-  )
+  const clickParts = state.channels.filter((c) => c.group === 'click' && c.id !== 'click' && c.id !== 'cues' && !(state.audioClick && generated.has(c.id)))
+  // The spoken cues have a strip of their own beside the Click, while Guide Cue Language is on.
+  const cueChannel = state.channels.find((c) => c.id === 'cues')
+  const cueStrip =
+    cueChannel && settings.cueLanguage !== 'off' ? <div className="strip-group cue-group">{channelStrip(cueChannel, 'cue')}</div> : null
   // With Auto Pan on, the tracks that go to the in-ears (the guide) sit next to the click.
   const inEar = (c: EngineState['channels'][number]) => state.autoPan && c.output === 'mono:0'
   const stems = state.channels
@@ -261,6 +262,12 @@ export function Mixer(p: Props) {
       })}
       {clickOpen && <div className="strip-sub">{clickParts.map((c) => channelStrip(c, 'sub'))}</div>}
     </div>
+  )
+  const clickAndCue = (
+    <>
+      {clickStrip}
+      {cueStrip}
+    </>
   )
 
   let main: JSX.Element
@@ -389,6 +396,7 @@ export function Mixer(p: Props) {
             )}
           </div>
         )}
+        {cueStrip}
         {state.groups.length ? (
           <div className="strip-group stem-group">
             {state.groups.map((g) => {
@@ -443,7 +451,7 @@ export function Mixer(p: Props) {
   } else {
     main = (
       <div className="mixer-strips">
-        {clickStrip}
+        {clickAndCue}
         <div className="strip-group stem-group">{stems.length ? stems.map((c) => channelStrip(c)) : empty}</div>
       </div>
     )

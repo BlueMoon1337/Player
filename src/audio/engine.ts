@@ -513,8 +513,12 @@ export class Engine {
     return this.autoPanning ? autoPanOutput(id) : this.effectiveBus(busOutput(id, this.busOutputs))
   }
 
-  /** The output a channel plays out of; the click's parts go through the Click channel. */
+  /**
+   * The output a channel plays out of; the click's parts go through the Click channel. The spoken
+   * cues go where the Guide bus does (left, with Auto Pan), on their own fader.
+   */
   private channelOutput(ch: Channel): Bus | null {
+    if (ch.id === 'cues') return this.busRoute('guide')
     if (ch.group === 'click' && ch.id !== 'click') return null
     return this.busRoute(ch.id === 'click' ? 'click' : (ch.busGroup ?? 'aux'))
   }
@@ -523,7 +527,7 @@ export class Engine {
     ch.gain.disconnect()
     ch.panner.disconnect()
     ch.gain.connect(ch.analyser)
-    if (ch.group === 'click' && ch.id !== 'click') {
+    if (ch.group === 'click' && ch.id !== 'click' && ch.id !== 'cues') {
       // Click sub-channels always feed the Click bus, which carries the routing.
       ch.gain.connect(ch.panner).connect(this.clickBus.input)
       return
@@ -619,16 +623,18 @@ export class Engine {
     const onClickBus = (c: Channel) => c.group === 'stem' && c.busGroup === 'click'
     const grp = (c: Channel): GroupSettings | undefined =>
       onClickBus(c) ? this.clickBus?.settings : c.busGroup ? this.groups.get(c.busGroup) : undefined
-    const stemSolo = all.some((c) => c.group === 'stem' && (c.settings.solo || (!onClickBus(c) && grp(c)?.solo)))
+    // The Cue strip solos like a track: the other tracks go quiet, the click keeps going.
+    const cue = (c: Channel) => c.id === 'cues'
+    const stemSolo = all.some((c) => (c.group === 'stem' || cue(c)) && (c.settings.solo || (!onClickBus(c) && !cue(c) && grp(c)?.solo)))
     const clickSolo = this.channels.get('click')?.settings.solo ?? false
-    const partSolo = all.some((c) => c.group === 'click' && c.id !== 'click' && c.settings.solo)
+    const partSolo = all.some((c) => c.group === 'click' && c.id !== 'click' && !cue(c) && c.settings.solo)
     const now = this.ctx.currentTime
     for (const ch of all) {
       const s = ch.settings
       const g = grp(ch)
       let on = !s.mute && !g?.mute && !(this.hideReference && ch.group === 'stem' && isReferenceName(ch.name))
       if (onClickBus(ch)) on &&= !stemSolo || s.solo || clickSolo
-      else if (ch.group === 'stem') on &&= stemSolo ? s.solo || !!g?.solo : !clickSolo
+      else if (ch.group === 'stem' || cue(ch)) on &&= stemSolo ? s.solo || !!g?.solo : !clickSolo
       else if (ch.id !== 'click') on &&= !partSolo || s.solo
       const gain = on ? faderToGain(s.volume) * (g ? faderToGain(g.volume) : 1) : 0
       ch.gain.gain.setTargetAtTime(gain, now, 0.01)
