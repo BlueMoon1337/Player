@@ -4,8 +4,8 @@
  * spoken by the desktop app (electron/cues.ts); this lays them out in time for a song.
  */
 import type { CueLanguage } from '../settings'
-import { toHeard, toSong } from './arrangement'
-import { barBefore, beatsBefore, meterMap } from './grid'
+import { cuts } from './arrangement'
+import { countInBeats, meterMap } from './grid'
 import type { Song } from './types'
 
 type Lang = Exclude<CueLanguage, 'off'>
@@ -156,36 +156,32 @@ export function renderCues(
   const sr = first.sampleRate
   const buf = ctx.createBuffer(1, Math.max(1, Math.ceil(song.duration * sr)), sr)
   const data = buf.getChannelData(0)
-  for (const s of song.sections) {
+  for (const [i, s] of song.sections.entries()) {
     // A cut section isn't heard, so it isn't announced.
     if (s.skip) continue
     const phrase = cuePhrase(s.name, lang)
-    // The bar before the section, through any tempo or time signature change.
-    const beats = beatsBefore(song, s.start)
-    const bar = beats.length ? beats[0].time : barBefore(song, s.start)
-    // As heard: after a cut, the bar before is the end of the music before the cut, so the cue and
-    // count go there (they're placed in the song's own time, which is what plays).
-    const heardAt = toHeard(song, s.start) - (s.start - bar)
-    const at = heardAt < -0.01 ? heardAt : toSong(song, heardAt)
-    const shift = bar - at
-    if (!phrase || at < -0.01) continue
-    const sample = samples.get(phrase)
+    const sample = phrase ? samples.get(phrase) : undefined
+    // No voice for its name (no recording, and no computer voice): no cue, and no count without it.
+    if (!phrase || !sample) continue
+    // Heard before it is the music before it, or after a cut, the music before the cut: the count
+    // goes in that music's last bar, on its own beats (placed in the song's own time, which plays).
+    const cut = i > 0 && song.sections[i - 1].skip ? cuts(song).find((c) => Math.abs(c.end - s.start) < 1e-3) : undefined
+    const beats = countInBeats(song, cut ? cut.start : s.start)
+    // Within the first bar there's no bar before to count in.
+    if (!beats.length || beats[0].time < -0.01) continue
+    const at = Math.max(0, beats[0].time)
+    place(data, sr, at, sample)
     // When what's said ends: a count word whose beat comes before then isn't said, as a person
     // calling it would let "Verse one" run into the bar and count on from "three".
     // (The last tenth of a second of a recording is the word dying away: a count may start over it.)
-    let busyUntil = -Infinity
-    if (sample) {
-      place(data, sr, Math.max(0, at), sample)
-      busyUntil = Math.max(0, at) + sample.duration - 0.1
-    }
+    let busyUntil = at + sample.duration - 0.1
     if (!countIn) continue
     const words = countWords(lang, beats.length)
     beats.slice(1).forEach((b, k) => {
       const c = words[k] && samples.get(words[k])
-      const t = b.time - shift
-      if (!c || t < busyUntil) return
-      place(data, sr, t, c)
-      busyUntil = t + c.duration - 0.1
+      if (!c || b.time < busyUntil) return
+      place(data, sr, b.time, c)
+      busyUntil = b.time + c.duration - 0.1
     })
   }
   return buf

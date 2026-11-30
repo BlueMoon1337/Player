@@ -153,30 +153,31 @@ export function nextBar(song: Timed, t: number): number {
   return barLines(song).find((b) => b > t) ?? song.duration
 }
 
-/** The bar line one bar before `t`: where a count-in to a section starting at `t` begins. */
-export function barBefore(song: Timed, t: number): number {
-  const down = downbeatOf(song, t)
-  const lines = barLines(song).filter((b) => b < down - 0.02)
-  if (lines.length) return lines[lines.length - 1]
-  return down - (60 / bpmAt(song, down)) * timeSigAt(song, down)[0]
-}
-
 /**
- * The downbeat a section starting at `t` begins on: the nearest bar line, when `t` is within a
- * quarter of a beat of one (a marker placed a little after its downbeat, or before it), else `t`.
- * Without this, a marker 30 ms late made "the bar before" its own downbeat: the cue was said as
- * the section began, with nothing to count, and the pre-roll was 30 ms long.
+ * The beats counted into a section starting at `t`: a bar's worth, leading up to the beat it comes
+ * in on (the nearest beat, so a marker a little late or early counts from the right one). On a
+ * downbeat that's the bar before ("Chorus, two, three, four"); on another beat, a bar's length
+ * back from it (a tag on beat 3 is counted in from the last bar's beat 3). Through tempo and time
+ * signature changes: the bar before a change to 3/4 counts four. Empty before the song's first beat.
  */
-export function downbeatOf(song: Timed, t: number): number {
-  const lines = barLines(song)
-  if (!lines.length) return t
-  const near = nearestBar(song, t)
-  return Math.abs(near - t) <= 60 / bpmAt(song, t) / 4 ? near : t
+export function countInBeats(song: Timed, t: number): Beat[] {
+  const beats = beatGrid(song)
+  if (!beats.length) return []
+  let lo = 0
+  let hi = beats.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (beats[mid].time < t) lo = mid + 1
+    else hi = mid
+  }
+  const i = lo > 0 && Math.abs(beats[lo - 1].time - t) < Math.abs(beats[lo].time - t) ? lo - 1 : lo
+  const entry = beats[i]
+  const n = entry.index === 0 ? (beats[i - 1]?.beatsInBar ?? entry.beatsInBar) : entry.beatsInBar
+  return beats.slice(Math.max(0, i - n), i)
 }
 
-/** The beats in the bar before a section starting at `t` (for counting into it). */
-export function beatsBefore(song: Timed, t: number): Beat[] {
-  const from = barBefore(song, t)
-  const down = downbeatOf(song, t)
-  return beatGrid(song).filter((b) => b.time >= from - 0.01 && b.time < down - 0.01)
+/** Where the count into a section starting at `t` begins: a bar before the beat it comes in on. */
+export function barBefore(song: Timed, t: number): number {
+  const beats = countInBeats(song, t)
+  return beats.length ? beats[0].time : t - (60 / bpmAt(song, t)) * timeSigAt(song, t)[0]
 }
