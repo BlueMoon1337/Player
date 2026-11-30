@@ -1,11 +1,11 @@
 {
-  "version": "1.4.12",
-  "notes": "- Guide cues and pre-roll: count into a section whose marker is a little late\n- Section colors: choose a section's color, or keep its kind's",
-  "date": "2026-11-30T17:53:32.306Z",
+  "version": "1.4.13",
+  "notes": "- Count Into Each Section: the right bar through cuts and mid-bar sections; no nameless counts",
+  "date": "2026-11-30T18:12:56.223Z",
   "interface": {
-    "file": "Player-1.4.12-update.zip",
-    "sha512": "8f12fd367007d1f6b27d1a1a66a90ffca4c361a22cf5b9634be844e2cadefe645b247d35d23253180ccc2b6821a53b33eb809ae3b1502529ef0ca47090981969",
+    "file": "Player-1.4.13-update.zip",
+    "sha512": "47e9f3827a57382f73eef2a4fcc728c8ade052d904174f4a0b439faf8738544eca86bc492d63a6748de9b8168d16fb1902e92a2c9b488fdb44a7221cd1dc32e4",
     "electron": "44.7.0",
-    "signature": "NGwe7b6wEzQt0/vLHP21TkGz/Le6oLrU0oi5zsDd07m2P4JXhdF/yid5RDrm1d92gBRQvCJDk0BdSSvSxU4zCg=="
+    "signature": "DKk1hrj/2s/4yoaCTTXtQIHFOHznHka/p+DcUiT569eVv5r9CbHXfxMpJK7XhZSgH2QEQfXuurwaLNY9Ekk9Bw=="
   }
 }
