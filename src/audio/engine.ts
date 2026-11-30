@@ -583,7 +583,9 @@ export class Engine {
   // ---------------------------------------------------------------- channels
 
   private createChannel(id: string, name: string, group: 'click' | 'stem', fromSong = false): Channel {
-    const saved = loadMix()[id] ?? {}
+    // A song's track: as kept under its song, else as kept before that (under its own id).
+    const mix = loadMix()
+    const saved = (fromSong ? mix[this.mixKey(id, true)] : undefined) ?? mix[id] ?? {}
     const input = this.ctx.createGain()
     const gain = this.ctx.createGain()
     const panner = this.ctx.createStereoPanner()
@@ -648,10 +650,31 @@ export class Engine {
     }
   }
 
+  /**
+   * Where a song's track keeps its level and mute: under the song, so two songs' tracks never share
+   * them (the demo songs' tracks have the same ids). The click's parts and the Cue keep their
+   * level for every song, under their own id.
+   */
+  private mixKey(id: string, fromSong: boolean) {
+    return fromSong && this.song ? `${this.song.id}/${id}` : id
+  }
+
+  /** Where the click's parts and the Cue keep their mute for a song: mutes stay in their songs. */
+  private songMuteKey(id: string) {
+    return this.song ? `mute:${this.song.id}:${id}` : null
+  }
+
   private saveMix() {
     const out: Record<string, Partial<ChannelSettings>> = loadMix()
     for (const ch of this.channels.values()) {
-      out[ch.id] = { volume: ch.settings.volume, mute: ch.settings.mute }
+      if (ch.fromSong) {
+        out[this.mixKey(ch.id, true)] = { volume: ch.settings.volume, mute: ch.settings.mute }
+        continue
+      }
+      // The level for every song; the mute for this one (with no song loaded, for every song).
+      const muteKey = this.songMuteKey(ch.id)
+      out[ch.id] = { ...out[ch.id], volume: ch.settings.volume, ...(muteKey ? {} : { mute: ch.settings.mute }) }
+      if (muteKey) out[muteKey] = { mute: ch.settings.mute }
     }
     for (const [name, g] of this.groups) out[this.groupKey(name)] = { volume: g.volume, mute: g.mute }
     out[this.masterKey()] = { volume: this.masterVolume }
@@ -760,6 +783,13 @@ export class Engine {
         ch.input.channelCountMode = 'explicit'
         ch.input.channelInterpretation = 'speakers'
       }
+    }
+    // The click's parts and the Cue: muted as they were in this song (else as for every song).
+    const mix = loadMix()
+    for (const c of CLICK_CHANNELS) {
+      const ch = this.channels.get(c.id)!
+      const own = mix[this.songMuteKey(c.id)!]?.mute
+      ch.settings = { ...ch.settings, mute: typeof own === 'boolean' ? own : (mix[c.id]?.mute ?? false) }
     }
     this.regenerateClick()
     this.applyGains()

@@ -82,6 +82,7 @@ A multitrack backing-track player for live worship and band use, in the spirit o
   - **Count Into Each Section:** the cue counts the rest of that bar: "Chorus, two, three, four".
   - **Song Section Pre-roll:** playing from the start of a section starts a bar early, the click counting in and the tracks fading up to the downbeat.
   - **Song Specific Buses** and **Song Specific Master Fader:** bus levels (with mute and solo) and the master level kept per song instead of for all songs.
+  - **Mutes stay in their songs.** A track's level and mute are kept with its song. Muting the Click, one of its parts (Accent, 1/4, 1/8, 1/16) or the Cue mutes it in that song only (their levels are the same for every song); a song you haven't changed starts with them as they were before.
   - **Reference Track:** shows a song's original mix (a track named Reference or Original); off hides and silences it.
   - **Default Ambient Pad:** the pad for songs that don't choose their own in Song Settings ▸ Pad.
   - **Audio Device**, **Waveform Grid** (bar and beat lines, and section edits snapping to bars), **Metronome Style VU** (the click meters flash on the beat), **Fader Default Level 80%** (a new song's faders start at 80% of the way to unity, about −4.7 dB), **Power Saver** (no meters; the playhead and scrolling update ten times a second), **MIDI Out**, and **Start Pad Player with Songs**.
