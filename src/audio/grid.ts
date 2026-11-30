@@ -155,13 +155,28 @@ export function nextBar(song: Timed, t: number): number {
 
 /** The bar line one bar before `t`: where a count-in to a section starting at `t` begins. */
 export function barBefore(song: Timed, t: number): number {
-  const lines = barLines(song).filter((b) => b < t - 0.02)
+  const down = downbeatOf(song, t)
+  const lines = barLines(song).filter((b) => b < down - 0.02)
   if (lines.length) return lines[lines.length - 1]
-  return t - (60 / bpmAt(song, t)) * timeSigAt(song, t)[0]
+  return down - (60 / bpmAt(song, down)) * timeSigAt(song, down)[0]
 }
 
-/** The beats in the bar before `t` (for counting into a section). */
+/**
+ * The downbeat a section starting at `t` begins on: the nearest bar line, when `t` is within a
+ * quarter of a beat of one (a marker placed a little after its downbeat, or before it), else `t`.
+ * Without this, a marker 30 ms late made "the bar before" its own downbeat: the cue was said as
+ * the section began, with nothing to count, and the pre-roll was 30 ms long.
+ */
+export function downbeatOf(song: Timed, t: number): number {
+  const lines = barLines(song)
+  if (!lines.length) return t
+  const near = nearestBar(song, t)
+  return Math.abs(near - t) <= 60 / bpmAt(song, t) / 4 ? near : t
+}
+
+/** The beats in the bar before a section starting at `t` (for counting into it). */
 export function beatsBefore(song: Timed, t: number): Beat[] {
   const from = barBefore(song, t)
-  return beatGrid(song).filter((b) => b.time >= from - 0.01 && b.time < t - 0.01)
+  const down = downbeatOf(song, t)
+  return beatGrid(song).filter((b) => b.time >= from - 0.01 && b.time < down - 0.01)
 }
