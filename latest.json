@@ -1,11 +1,11 @@
 {
-  "version": "1.4.11",
-  "notes": "- Version 1.4.11, published by GitHub Actions (Publish Update workflow)\n- Guide cues in a natural recorded voice, on the beat",
-  "date": "2026-11-29T22:44:25.237Z",
+  "version": "1.4.12",
+  "notes": "- Guide cues and pre-roll: count into a section whose marker is a little late\n- Section colors: choose a section's color, or keep its kind's",
+  "date": "2026-11-30T17:53:32.306Z",
   "interface": {
-    "file": "Player-1.4.11-update.zip",
-    "sha512": "168d6c10d36a869206ee672fa26093736a0d0667db17239ced5a242044bec99b4e57d7bf2896b2cd7960d1df704c3798300802c12c4c73973f5963610edf4f7e",
+    "file": "Player-1.4.12-update.zip",
+    "sha512": "8f12fd367007d1f6b27d1a1a66a90ffca4c361a22cf5b9634be844e2cadefe645b247d35d23253180ccc2b6821a53b33eb809ae3b1502529ef0ca47090981969",
     "electron": "44.7.0",
-    "signature": "UE5UzVzaT6GB5eBUt3UzDmivycieA0R6WfaYdWZaofp7Jda9lp6XshhVaotqwR1BgprVlZlI+3bKMPxZ/y1jBA=="
+    "signature": "NGwe7b6wEzQt0/vLHP21TkGz/Le6oLrU0oi5zsDd07m2P4JXhdF/yid5RDrm1d92gBRQvCJDk0BdSSvSxU4zCg=="
   }
 }
