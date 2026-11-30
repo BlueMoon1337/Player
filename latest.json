@@ -1,11 +1,11 @@
 {
-  "version": "1.4.13",
-  "notes": "- Count Into Each Section: the right bar through cuts and mid-bar sections; no nameless counts",
-  "date": "2026-11-30T18:12:56.223Z",
+  "version": "1.4.14",
+  "notes": "- Mutes stay in their songs\n- Cue fader: a hidden Cue solo no longer silences the mix; Buses Reset includes it\n- The spoken cues get their own Cue fader beside the Click",
+  "date": "2026-11-30T18:51:52.193Z",
   "interface": {
-    "file": "Player-1.4.13-update.zip",
-    "sha512": "47e9f3827a57382f73eef2a4fcc728c8ade052d904174f4a0b439faf8738544eca86bc492d63a6748de9b8168d16fb1902e92a2c9b488fdb44a7221cd1dc32e4",
+    "file": "Player-1.4.14-update.zip",
+    "sha512": "d509147d62638adcb911a6a4a34f326c6d6a4acb63674af437731fcb822f781cdaf4a5a14c7967de6bc6faad46bed9b1a4787b385f31b514135fa71ad02b100d",
     "electron": "44.7.0",
-    "signature": "DKk1hrj/2s/4yoaCTTXtQIHFOHznHka/p+DcUiT569eVv5r9CbHXfxMpJK7XhZSgH2QEQfXuurwaLNY9Ekk9Bw=="
+    "signature": "tT+YaXlV62nlD3iHUyNPU2TawQpx8Kjh98cqupwV+F0Rto0wyTfO9eimZc/g9PaIKlTe7R2T/oEtKwE+UBSnCA=="
   }
 }
