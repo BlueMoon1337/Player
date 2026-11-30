@@ -299,6 +299,13 @@ export class Engine {
   /** The spoken cues for the loaded song (null: none). */
   setCues(buffer: AudioBuffer | null) {
     const ch = this.channels.get('cues')!
+    // No cues (Guide Cue Language off, or none for this song): a Cue solo would go on silencing
+    // every track, with its strip gone from the mixer. It's let go.
+    if (!buffer && ch.settings.solo) {
+      ch.settings = { ...ch.settings, solo: false }
+      this.applyGains()
+      this.emit()
+    }
     if (ch.buffer === buffer) return
     ch.buffer = buffer
     if (this.playing) this.seek(this.position)
@@ -676,6 +683,9 @@ export class Engine {
     } else {
       for (const [id, g] of this.groups) this.groups.set(id, { ...g, volume: DEFAULT_SETTINGS.volume })
       this.clickBus.settings = { ...this.clickBus.settings, volume: DEFAULT_SETTINGS.volume }
+      // The Cue strip stands beside the Click in the Buses view too.
+      const cue = this.channels.get('cues')!
+      cue.settings = { ...cue.settings, volume: DEFAULT_SETTINGS.volume }
     }
     this.applyGains()
     this.saveMix()
