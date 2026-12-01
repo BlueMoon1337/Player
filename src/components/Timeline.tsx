@@ -50,6 +50,8 @@ export interface SectionScope {
   revert: () => void
   /** Opens the sections as a list (Song Settings ▸ Sections). */
   openList?: () => void
+  /** Why the choice is what it is (a song with no sections of its own saves them with the song). */
+  note?: string
 }
 
 /** Above the song map and the section list: where section changes go, and this setlist's edit of them. */
@@ -76,6 +78,7 @@ export function ScopeBar({ scope }: { scope: SectionScope }) {
           </button>
         ))}
       </div>
+      {scope.note && <span className="smap-scope-why">{scope.note}</span>}
       <span className="dialog-actions-spacer" />
       {scope.edited && (
         <>

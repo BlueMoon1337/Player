@@ -36,6 +36,7 @@ import {
   songEnd,
   useLibrary,
   flushLibrarySave,
+  hasOwnSections,
 } from './library/store'
 import { type MenuCommand, desktop } from './platform'
 import { useSettings } from './settings'
@@ -189,27 +190,45 @@ export default function App() {
    * Where section changes go: the current setlist only, unless told every setlist. Back to this
    * setlist only each time Edit mode ends.
    */
-  const [sectionScope, setSectionScope] = useState<'setlist' | 'all'>('setlist')
+  const [scopeChoice, setScopeChoice] = useState<'setlist' | 'all' | null>(null)
+  /**
+   * Songs that had no sections of their own (just the "Song" an import without an Ableton set
+   * gets) when their editing began: what's added to them is saved with the song, in every setlist,
+   * unless "this setlist only" is chosen. Kept until editing ends, so the second section added
+   * goes where the first did.
+   */
+  const unmarked = useRef(new Set<string>())
+  const sectionScopeFor = (target: Song): 'setlist' | 'all' => {
+    if (!hasOwnSections(target)) unmarked.current.add(target.id)
+    return scopeChoice ?? (unmarked.current.has(target.id) ? 'all' : 'setlist')
+  }
+  const endScope = () => {
+    setScopeChoice(null)
+    unmarked.current.clear()
+  }
   const setEditing = (on: boolean) => {
     setEditingState(on)
-    if (!on) setSectionScope('setlist')
+    if (!on) endScope()
   }
   /**
    * An undoable edit to a song. A change to its sections goes to every setlist when that's chosen,
    * or when the song isn't in the current setlist (there's no setlist to keep it with).
    */
-  const editInScope = (target: Song, label: string, change: () => void, field?: string) =>
-    editSong(
+  const editInScope = (target: Song, label: string, change: () => void, field?: string) => {
+    // Decided before the change: whether the song had sections of its own says where it goes.
+    const where = sectionScopeFor(target)
+    return editSong(
       target,
       label,
       () => {
         const before = JSON.stringify(target.sections)
         change()
-        const everywhere = sectionScope === 'all' || !currentSetlist().songs.includes(target.id)
+        const everywhere = where === 'all' || !currentSetlist().songs.includes(target.id)
         if (everywhere && JSON.stringify(target.sections) !== before) setSectionsEverywhere(target)
       },
       field,
     )
+  }
 
   /** Where a song's section changes go, for the song map and Song Settings ▸ Sections. */
   const scopeFor = (target: Song, openList?: () => void): SectionScope | undefined => {
@@ -218,8 +237,12 @@ export default function App() {
     return {
       setlistName: sl.name,
       inSetlist: sl.songs.includes(target.id),
-      value: sectionScope,
-      set: setSectionScope,
+      value: sectionScopeFor(target),
+      set: setScopeChoice,
+      note:
+        unmarked.current.has(target.id) && scopeChoice !== 'setlist'
+          ? `“${target.title}” had no sections of its own, so what you add is saved with the song, in every setlist.`
+          : undefined,
       edited: !!sl.sections?.[target.id],
       applyEverywhere: () => editSong(target, 'Use These Sections in Every Setlist', () => setSectionsEverywhere(target)),
       revert: () =>
@@ -359,11 +382,18 @@ export default function App() {
       .catch(() => {})
   }, [])
 
+  // Notices (blue and gold) close by themselves: after 6 seconds, longer for a long one (about a
+  // second for every 15 characters, up to 15 s), the clock stopped while the pointer is over one.
+  // An error (red) stays until it's closed.
+  const [noticeHeld, setNoticeHeld] = useState(false)
+  // A new notice starts its own clock (one clicked away never saw the pointer leave).
+  useEffect(() => setNoticeHeld(false), [notice])
   useEffect(() => {
-    if (notice?.kind !== 'info') return
-    const t = window.setTimeout(() => setNotice(null), 6000)
+    if (!notice || notice.kind === 'error' || noticeHeld) return
+    const ms = Math.min(15000, Math.max(6000, (notice.text.length / 15) * 1000))
+    const t = window.setTimeout(() => setNotice(null), ms)
     return () => window.clearTimeout(t)
-  }, [notice])
+  }, [notice, noticeHeld])
 
   // The undo note fades after a few seconds.
   useEffect(() => {
@@ -1082,7 +1112,10 @@ export default function App() {
           scope={scopeFor(lib.songs[settingsFor])}
           tab={songSettingsTab}
           pads={padChoices}
-          onClose={() => setSettingsFor(null)}
+          onClose={() => {
+            setSettingsFor(null)
+            if (!editing) endScope()
+          }}
         />
       )}
       {settingsTab && (
@@ -1156,7 +1189,14 @@ export default function App() {
       )}
       {notice && (
         // Gone as soon as it's pressed (not on release), so a click that moves a little still counts.
-        <div className={`toast ${notice.kind}`} onPointerDown={() => setNotice(null)} role="status" title="Click to close">
+        <div
+          className={`toast ${notice.kind}`}
+          onPointerDown={() => setNotice(null)}
+          onPointerEnter={() => setNoticeHeld(true)}
+          onPointerLeave={() => setNoticeHeld(false)}
+          role="status"
+          title="Click to close"
+        >
           <span>{notice.text}</span>
           {notice.action && (
             // Acts on pointer-down, as the notice closes then.

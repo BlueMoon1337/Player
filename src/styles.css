@@ -3483,3 +3483,9 @@ button.smap-btn:hover {
 .setlist::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* Why section changes go where they do (a song with no sections of its own saves them with it). */
+.smap-scope-why {
+  color: var(--muted);
+  font-size: 12px;
+}
