@@ -22,6 +22,7 @@ import {
   useLibrary,
 } from '../library/store'
 import { type MenuEntry, confirmDelete, isAsking, promptDialog, showContextMenu } from './Ask'
+import { coverFallback } from '../audio/synth'
 
 interface Props {
   currentSongId: string | null
@@ -410,7 +411,7 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
                   }}
                 >
                   {view === 'setlist' && <span className="sl-num">{i + 1}</span>}
-                  <img src={song.artwork} alt="" draggable={false} />
+                  <img src={song.artwork} alt="" draggable={false} onError={coverFallback(song.title)} />
                   <span className="sl-title">
                     {song.title}
                     {song.artist && <span className="sl-artist">{song.artist}</span>}

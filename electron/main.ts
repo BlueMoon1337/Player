@@ -16,7 +16,6 @@ import {
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
-import { Readable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
 import type { LibraryState, MenuCommand, MenuState, SongRecord } from '../src/platform/types'
 import { Library, assertFileName, assertId } from './library'
@@ -28,6 +27,7 @@ import { CUE_LANGUAGES, type CueLanguage, cleanPhrase, renderCues } from './cues
 import { type ExportFormat, exportApp, exportFile, exportFormats } from './selfExport'
 import { ConsoleLink, isTarget } from './console'
 import { LumenLink } from './lumen'
+import { fileResponse } from './fileStream'
 
 /** Where spoken cues are kept: they're made by this computer's voices, so not in the library. */
 const cuesRoot = () => path.join(app.getPath('userData'), 'cues')
@@ -139,20 +139,10 @@ function registerAppProtocol() {
   })
 }
 
-/**
- * Streams a (large) stem straight from disk. Big chunks keep main-process overhead low:
- * this process also drives the window's frames, so per-chunk JS work shows up as UI stutter.
- */
+/** Streams a (large) stem, cover, pad or cue from disk: see fileStream.ts. */
 async function streamFile(file: string, headers: Record<string, string>) {
-  try {
-    const { size } = await fsp.stat(file)
-    const body = Readable.toWeb(fs.createReadStream(file, { highWaterMark: 4 << 20 })) as ReadableStream
-    headers['Content-Type'] = MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream'
-    headers['Content-Length'] = String(size)
-    return new Response(body, { status: 200, headers })
-  } catch {
-    return new Response('Not found', { status: 404 })
-  }
+  headers['Content-Type'] = MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream'
+  return fileResponse(file, headers)
 }
 
 // ------------------------------------------------------------------- window

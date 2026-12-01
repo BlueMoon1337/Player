@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { type Song, formatTime, sectionAbbrev, colorOf } from '../audio/types'
 import { SONG_DRAG, librarySongs, useLibrary } from '../library/store'
 import { Popover } from './Popover'
+import { coverFallback } from '../audio/synth'
 
 interface Props {
   /** The + it was opened from. */
@@ -115,7 +116,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
         e.dataTransfer.effectAllowed = 'copy'
       }}
     >
-      <img src={s.artwork} alt="" draggable={false} />
+      <img src={s.artwork} alt="" draggable={false} onError={coverFallback(s.title)} />
       <span className="lp-text">
         <span className="lp-name">{s.title}</span>
         <span className="lp-sub">{sub}</span>
@@ -138,7 +139,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
           go({ kind: 'songs', title: g.name, [kind]: g.name.startsWith('Unknown ') ? null : g.name })
         }
       >
-        <img src={g.songs[0].artwork} alt="" draggable={false} />
+        <img src={g.songs[0].artwork} alt="" draggable={false} onError={coverFallback(g.songs[0].title)} />
         <span className="lp-text">
           <span className="lp-name">{g.name}</span>
           <span className="lp-sub">{sub}</span>
@@ -213,7 +214,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
     title = s?.title ?? 'Song'
     body = s ? (
       <div className="lp-detail">
-        <img className="lp-cover" src={s.artwork} alt="" draggable={false} />
+        <img className="lp-cover" src={s.artwork} alt="" draggable={false} onError={coverFallback(s.title)} />
         <div className="lp-detail-title">{s.title}</div>
         {(s.artist || s.album) && <div className="lp-sub">{[s.artist, s.album].filter(Boolean).join(' · ')}</div>}
         <div className="lp-facts">

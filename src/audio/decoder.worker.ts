@@ -7,7 +7,8 @@ async function read(input: DecodeRequest['input']): Promise<ArrayBuffer> {
   if (input instanceof ArrayBuffer) return input
   if (input instanceof Blob) return input.arrayBuffer()
   const res = await fetch(input)
-  if (!res.ok) throw new Error(res.status === 404 ? 'file is missing from the library folder' : `HTTP ${res.status}`)
+  // The desktop app says why it couldn't read a file (fileStream.ts); a 404 is a missing file.
+  if (!res.ok) throw new Error((await res.text().catch(() => '')).slice(0, 300) || (res.status === 404 ? 'file is missing from the library folder' : `HTTP ${res.status}`))
   return res.arrayBuffer()
 }
 

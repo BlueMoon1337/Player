@@ -265,8 +265,11 @@ button.t-edit.on {
 .setlist {
   display: flex;
   gap: 8px;
-  padding: 10px 14px;
+  /* The row is 92 px tall: the cards, and under them room for a slim scrollbar when it scrolls
+     sideways (it used to cover the cards' bottom edge, and add a vertical scrollbar beside them). */
+  padding: 8px 14px 5px;
   overflow-x: auto;
+  overflow-y: hidden;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
@@ -1850,10 +1853,13 @@ button.link {
 }
 .setlist-empty {
   display: flex;
+  flex: none;
   align-items: center;
   padding: 0 12px;
   color: var(--muted);
   font-size: 13px;
+  /* One line: the row scrolls sideways rather than squeezing it into a column. */
+  white-space: nowrap;
 }
 
 /* ------------------------------------------------------------ asks & menus */
@@ -3353,8 +3359,21 @@ button.smap-btn:hover {
 
 
 /* The Random Countdown and Outro boxes (Lumen), at either end of the song list. */
+.lumen-box {
+  /* As wide as a song card, or a little wider for its title, whatever it says: a long message is
+     cut short (its tooltip has it all). */
+  flex: 0 0 auto;
+  min-width: 210px;
+  max-width: 240px;
+}
 .lumen-box .song-card-main {
   border-style: dashed;
+  min-width: 0;
+  overflow: hidden;
+}
+.lumen-box .song-card-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .lumen-icon {
   display: grid;
@@ -3448,4 +3467,19 @@ button.smap-btn:hover {
 .sec-color:hover,
 .sec-color:focus-visible {
   border-color: rgb(255 255 255 / 0.6);
+}
+
+/* The song row's scrollbar: slim, under the cards. */
+.setlist::-webkit-scrollbar {
+  height: 8px;
+}
+.setlist::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.18);
+}
+.setlist::-webkit-scrollbar-thumb:hover {
+  background: rgb(255 255 255 / 0.3);
+}
+.setlist::-webkit-scrollbar-track {
+  background: transparent;
 }

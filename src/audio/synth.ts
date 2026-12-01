@@ -180,6 +180,17 @@ export function songArtwork(title: string): string {
   return artwork(h, title || '?')
 }
 
+/**
+ * For a cover's onError: a picture that won't load (gone from the song's folder, or unreadable) is
+ * shown as the song's lettered tile, not a broken image.
+ */
+export function coverFallback(title: string) {
+  return (e: { currentTarget: HTMLImageElement }) => {
+    const tile = songArtwork(title)
+    if (e.currentTarget.src !== tile) e.currentTarget.src = tile
+  }
+}
+
 /** Demo song metadata. Stems are rendered on demand by `renderDemoStems`. */
 export function demoSongs(): Song[] {
   return DEMOS.map((d, i) => {

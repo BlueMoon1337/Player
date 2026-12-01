@@ -5,6 +5,7 @@ import { SONG_DRAG } from '../library/store'
 import { type MenuEntry, showContextMenu } from './Ask'
 import { Popover } from './Popover'
 import { LumenBox } from './LumenBoxes'
+import { coverFallback } from '../audio/synth'
 
 interface Props {
   /** The current setlist's songs, in order. */
@@ -261,7 +262,7 @@ export function Setlist(p: Props) {
                 onContextMenu={(e) => showContextMenu(e, menu(s, i))}
                 onDoubleClick={() => onSelect(s.id)}
               >
-                <img className="ecard-art" src={s.artwork} alt="" draggable={false} />
+                <img className="ecard-art" src={s.artwork} alt="" draggable={false} onError={coverFallback(s.title)} />
                 <button className="ec-btn ec-remove" title="Remove from setlist (stays in the library)" onClick={() => onRemove(i)}>
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M7 12h10" />
@@ -343,7 +344,7 @@ export function Setlist(p: Props) {
           onContextMenu={(e) => showContextMenu(e, menu(s, i))}
         >
           <button className="song-card-main" onClick={() => onSelect(s.id)} title={s.artist ? `${s.title} — ${s.artist}` : s.title}>
-            <img src={s.artwork} alt="" />
+            <img src={s.artwork} alt="" onError={coverFallback(s.title)} />
             <div className="song-card-text">
               <div className="song-card-title">{s.title}</div>
               <div className="song-card-meta">

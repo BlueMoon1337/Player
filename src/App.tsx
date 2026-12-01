@@ -622,19 +622,15 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setlist])
 
-  // Load the first song once the library is ready.
-  useEffect(() => {
-    if (lib.ready && !currentId && songs.length) void selectSong(songs[0].id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lib.ready])
+  // No song is loaded at startup: Player opens ready, and reads a song's stems (gigabytes, for a
+  // long MultiTracks song) only once one is chosen.
 
-  // The loaded song was deleted: stop, and load the first song of the setlist instead.
+  // The loaded song was deleted: stop, and leave nothing loaded (as at startup) until one is chosen.
   useEffect(() => {
     if (!currentId || lib.songs[currentId]) return
     engine.unload()
     peaks.current.delete(currentId)
     setCurrentId(null)
-    if (songs.length) void selectSong(songs[0].id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lib.songs, currentId])
 
