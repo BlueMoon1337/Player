@@ -1,11 +1,11 @@
 {
-  "version": "1.4.14",
-  "notes": "- Mutes stay in their songs\n- Cue fader: a hidden Cue solo no longer silences the mix; Buses Reset includes it\n- The spoken cues get their own Cue fader beside the Click",
-  "date": "2026-11-30T18:51:52.193Z",
+  "version": "1.4.15",
+  "notes": "- Settings > Connections: Show Lumen Features, with Lumen's status\n- Startup: no song loaded; library files read patiently; covers and the song row fixed",
+  "date": "2026-12-01T23:33:36.599Z",
   "interface": {
-    "file": "Player-1.4.14-update.zip",
-    "sha512": "d509147d62638adcb911a6a4a34f326c6d6a4acb63674af437731fcb822f781cdaf4a5a14c7967de6bc6faad46bed9b1a4787b385f31b514135fa71ad02b100d",
+    "file": "Player-1.4.15-update.zip",
+    "sha512": "cfe7f9d7eb3fd2839f0187390b01fe32ae2172a6138f312974c1b0074287c9d428bd4789208a25b1d38bc1a72f4f36fa70d9aee32d2795de12a6e70e95aa59f6",
     "electron": "44.7.0",
-    "signature": "tT+YaXlV62nlD3iHUyNPU2TawQpx8Kjh98cqupwV+F0Rto0wyTfO9eimZc/g9PaIKlTe7R2T/oEtKwE+UBSnCA=="
+    "signature": "yo35bMGht3jecHdbP1d/iCaKfNxRthaRMP7gs5So+9kPWnlr4zet8KKuC/njeh9vJ6cnzZJeHG+H512+mWiVDA=="
   }
 }
