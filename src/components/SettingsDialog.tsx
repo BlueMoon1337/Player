@@ -7,6 +7,7 @@ import { useAudioDevices } from './Panels'
 import { BusesTab, TracksTab } from './RoutingTabs'
 import { confirmDialog } from './Ask'
 import { modelName, pickConsoleStrip, targetLabel, useConsoleState } from './ConsoleButton'
+import { useLumenState } from './LumenBoxes'
 
 export type SettingsTab = 'general' | 'tracks' | 'buses' | 'console' | 'about'
 
@@ -152,7 +153,43 @@ function seenAgo(at: number) {
 }
 
 /**
- * Settings ▸ Console: the console button above the Master fader (what it mutes, on which console,
+ * Settings ▸ Connections ▸ Lumen: whether Player shows the Lumen boxes (Random Countdown, Fade Out
+ * Music, Outro) and looks for Lumen on the network, and what it has found there.
+ */
+function LumenColumn() {
+  const settings = useSettings()
+  const s = useLumenState()
+  const on = settings.lumenBoxes
+  const l = s?.lumen
+  const found = !on
+    ? 'Hidden: Player doesn’t look for Lumen on the network.'
+    : l
+      ? !l.ready
+        ? `Found on “${l.name}”, still starting.`
+        : !l.allowed
+          ? `Found on “${l.name}”, but set not to let Player play anything (Lumen’s Settings ▸ Player).`
+          : `Found on “${l.name}”: ${l.countdowns} countdown video${l.countdowns === 1 ? '' : 's'}, ${l.outro ? `outro “${l.outro}”` : 'no outro'}${l.music ? `, playing “${l.music}”` : ''}.`
+      : s?.blocked
+        ? 'macOS is blocking Player from the local network: allow Player in System Settings ▸ Privacy & Security ▸ Local Network.'
+        : 'Not found yet: open Lumen (1.0.17 or later) on this computer or one on the same network.'
+  return (
+    <div className="set-col">
+      <div className="set-section-title">Lumen</div>
+      <Row
+        title="Show Lumen Features"
+        desc="Random Countdown and Fade Out Music before the songs, and Outro after them, done in Lumen, the presentation app, on this computer or the network"
+      >
+        <Switch label="Show Lumen Features" on={on} set={(v) => setSetting('lumenBoxes', v)} />
+      </Row>
+      <Row title="Lumen" desc={found}>
+        <span className={`console-state ${on && l?.ready && l.allowed ? 'on' : ''}`} aria-hidden="true" />
+      </Row>
+    </div>
+  )
+}
+
+/**
+ * Settings ▸ Connections: the console button above the Master fader (what it mutes, on which console,
  * and whether it's there now) and the consoles Player remembers. The same as right-clicking the
  * button or the Master strip, laid out.
  */
@@ -185,6 +222,7 @@ function ConsoleTab() {
   return (
     <div className="set-columns">
       <div className="set-col">
+        <div className="set-section-title">Console</div>
         <Row
           title="Console Button"
           desc={
@@ -277,6 +315,7 @@ function ConsoleTab() {
           ))
         )}
       </div>
+      <LumenColumn />
     </div>
   )
 }
@@ -373,14 +412,6 @@ export function SettingsDialog(p: Props) {
         <Row title="MIDI Out" desc="Send MIDI start, stop and a program change for each song">
           <Switch label="MIDI Out" on={s.midiOut} set={(v) => setSetting('midiOut', v)} />
         </Row>
-        {desktop && (
-          <Row
-            title="Lumen Boxes"
-            desc="Random Countdown before the songs and Outro after them, played in Lumen on this computer or the network"
-          >
-            <Switch label="Lumen Boxes" on={s.lumenBoxes} set={(v) => setSetting('lumenBoxes', v)} />
-          </Row>
-        )}
         <Row title="Start Pad Player with Songs" desc="The pad fades in, in the song’s key, when a song begins to play">
           <Switch label="Start Pad Player with Songs" on={p.autoPad} set={p.setAutoPad} />
         </Row>
@@ -475,7 +506,7 @@ export function SettingsDialog(p: Props) {
                 ['general', 'General'],
                 ['tracks', 'Tracks'],
                 ['buses', 'Buses'],
-                ...(desktop ? [['console', 'Console']] : []),
+                ...(desktop ? [['console', 'Connections']] : []),
                 ['about', 'About'],
               ] as [SettingsTab, string][]
             ).map(([t, name]) => (

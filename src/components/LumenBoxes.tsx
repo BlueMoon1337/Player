@@ -6,8 +6,9 @@ import { useSettings } from '../settings'
 /*
  * The Random Countdown and Fade Out Music boxes (before the first song) and the Outro box (after
  * the last one): they play a random countdown video or the outro in Lumen, the presentation app,
- * or fade its music out, on this computer or another one on the local network (electron/lumen.ts). Desktop only; Settings ▸ General ▸ Lumen
- * Boxes hides them, and then Player doesn't look for Lumen.
+ * or fade its music out, on this computer or another one on the local network (electron/lumen.ts).
+ * Desktop only; Settings ▸ Connections ▸ Show Lumen Features hides them, and then Player doesn't
+ * look for Lumen.
  */
 
 let state: LumenState | null = null
@@ -27,7 +28,8 @@ function start() {
   })
 }
 
-function useLumenState(): LumenState | null {
+/** What Player knows of Lumen on the network (desktop; null until asked, and in the web version). */
+export function useLumenState(): LumenState | null {
   start()
   return useSyncExternalStore(
     (fn) => {

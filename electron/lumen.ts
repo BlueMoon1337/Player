@@ -5,7 +5,7 @@
 // Lumen Remote is JSON over UDP port 57312 (Lumen's src-tauri/src/remote.rs). Player asks
 // `{"app":"lumen-remote","v":1,"cmd":"hello"}` and each Lumen answers with its name and what it can
 // do; `{"cmd":"play","what":"random-countdown"|"outro"|"fade-music","id":…}` does it (a fade with
-// its "seconds"), and Lumen answers whether it did. Player only asks while the boxes are showing (Settings ▸ General ▸ Lumen Boxes): one
+// its "seconds"), and Lumen answers whether it did. Player only asks while the boxes are showing (Settings ▸ Connections ▸ Show Lumen Features): one
 // question to the network every few seconds, so a box can say whether Lumen is there.
 
 import dgram from 'node:dgram'
