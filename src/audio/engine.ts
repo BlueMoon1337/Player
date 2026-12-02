@@ -1544,7 +1544,10 @@ export class Engine {
     if (!('requestMIDIAccess' in navigator)) return
     try {
       const access = await navigator.requestMIDIAccess()
-      const refresh = () => (this.midi = [...access.outputs.values()])
+      const refresh = () => {
+        this.midi = [...access.outputs.values()]
+        this.emit()
+      }
       refresh()
       access.onstatechange = refresh
     } catch {
@@ -1558,7 +1561,14 @@ export class Engine {
 
   sendMidi(bytes: number[]) {
     if (this.midiMuted || !this.midiOut) return
-    for (const out of this.midi) out.send(bytes)
+    for (const out of this.midi) {
+      // An output that's going away (unplugged) can refuse: that never stops the transport.
+      try {
+        out.send(bytes)
+      } catch {
+        /* the device is gone */
+      }
+    }
   }
 
   setMidiMuted(m: boolean) {
