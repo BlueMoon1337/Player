@@ -3,7 +3,7 @@ import { type Engine, type EngineState, type GroupSettings, type LoopMode, type 
 import { beatAt } from '../audio/grid'
 import { PAD_SOUNDS, type ImportedPad, type PadPlayer } from '../audio/pad'
 import { type BusId, TRACK_BUSES, autoPanOutput, busName, defaultTrackBus } from '../audio/routing'
-import { type Bus, type ChannelSettings, type Song, busLabel, busOptions, sectionIndexAt } from '../audio/types'
+import { type Bus, type ChannelSettings, type Song, busLabel, busOptions, parseBus, sectionIndexAt } from '../audio/types'
 import { type MenuEntry, confirmDialog, promptDialog, showContextMenu } from './Ask'
 import { busSettingsLocked } from './RoutingTabs'
 import { getSettings, setSetting, useSettings } from '../settings'
@@ -211,7 +211,8 @@ export function Mixer(p: Props) {
         ? output === 'mono:0'
           ? 'L'
           : 'R'
-        : [shortRoute(output), side].filter(Boolean).join(' ') || undefined
+        : // Panning to a side means something on a pair of outputs, not on one.
+          [shortRoute(output), parseBus(output).kind === 'mono' ? null : side].filter(Boolean).join(' ') || undefined
 
   /** Left / Right ▸ for a fader: its side, or as usual (`usual` says what that is). */
   const sideMenu = (key: string, usual: string): MenuEntry => {

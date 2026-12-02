@@ -960,7 +960,7 @@ button.small {
 
 /* The console button: mutes a channel, bus or DCA on an X32. Only there once one is linked. */
 .strip.master.has-console {
-  grid-template-rows: 28px 30px minmax(0, 1fr) 30px;
+  grid-template-rows: 28px 30px minmax(0, 1fr) 40px;
 }
 .console-btn {
   display: flex;

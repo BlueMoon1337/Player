@@ -139,7 +139,9 @@ export type Side = 'L' | 'R'
  * Whose side a setting is: a track by its own name (every song), the Click and the Cue by their
  * channel ("@click", "@cues"), a bus as "bus:<id>".
  */
-export const sideKey = (c: { group: 'click' | 'stem'; id: string; name: string }) => (c.group === 'stem' ? c.name : `@${c.id}`)
+export const sideKey = (c: { group: 'click' | 'stem'; id: string; name: string }) =>
+  // A song's own click stem (its Click Track) is a track: by its name, like the others.
+  CLICK_CHANNELS.some((x) => x.id === c.id) ? `@${c.id}` : c.name
 
 const MIX_KEY = 'player.mix.v1'
 const OUTPUT_KEY = 'player.output.v1'
