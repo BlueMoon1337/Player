@@ -130,8 +130,12 @@ export default function App() {
   // The main window plays the current setlist.
   const songs = useMemo(() => setlistSongs(setlist ?? undefined, lib), [setlist, lib])
   const [currentId, setCurrentId] = useState<string | null>(null)
-  /** Which entry of the setlist is loaded: a song can be in it twice (a reprise). */
-  const [currentEntry, setCurrentEntry] = useState<number | null>(null)
+  /**
+   * Which copy of the loaded song in the setlist is the loaded one (0 for the first): a song can be
+   * in it twice (a reprise). Kept as a copy, not a position, so songs added or taken out before it
+   * don't move it to the other copy.
+   */
+  const [currentCopy, setCurrentCopy] = useState(0)
   const [loading, setLoading] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   /** Export Player: what this copy can be exported as, and while exporting, how far (null: can't tell). */
@@ -665,7 +669,7 @@ export default function App() {
       if (handoff) await engine.handOff(target, handoff.crossfade)
       else engine.load(target)
       setCurrentId(id)
-      setCurrentEntry(entry ?? null)
+      setCurrentCopy(entry === undefined ? 0 : songs.slice(0, entry).filter((s) => s.id === id).length)
       engine.sendMidi([0xc0, Math.max(0, entry ?? songs.indexOf(target)) & 0x7f])
       if (padFollow) setPadKey(keyRoot(target.key))
       if (start === 'play') await engine.play()
@@ -739,8 +743,10 @@ export default function App() {
     },
     [setlist, songs, link],
   )
-  const currentIndex =
-    currentEntry !== null && songs[currentEntry]?.id === currentId ? currentEntry : songs.findIndex((s) => s.id === currentId)
+  const currentIndex = useMemo(() => {
+    const copies = songs.flatMap((s, i) => (s.id === currentId ? [i] : []))
+    return copies[Math.min(currentCopy, copies.length - 1)] ?? -1
+  }, [songs, currentId, currentCopy])
 
   useEffect(
     () =>
