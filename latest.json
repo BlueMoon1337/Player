@@ -1,11 +1,11 @@
 {
-  "version": "1.4.17",
-  "notes": "- Section Times: numbered lists paste right, prompts return after updating, search saved times\n- Section Times fixes: unreadable file kept, saves in order and on quit, fewer false prompts\n- Library > Section Times: browse, add library songs, update after changes",
-  "date": "2026-12-02T00:30:15.744Z",
+  "version": "1.4.18",
+  "notes": "- Setlists & Library > Section Times: the saved times in the main library window",
+  "date": "2026-12-02T00:39:00.749Z",
   "interface": {
-    "file": "Player-1.4.17-update.zip",
-    "sha512": "22546f57b7c4804d92edac1dee46ae593f44ff51d23981731d02cd9c0770f8b6deb57e3d06021f883a52b1deed934accd4d10a34595e72cf04a3564b21e35151",
+    "file": "Player-1.4.18-update.zip",
+    "sha512": "362db0d4b45787c269d74525efa7c730416d129ca93f1c6be5cfa774a029538db6612c5f7d041c63f42126acb31d53ea6bc57d43e9867716ebe3fb29a25af17f",
     "electron": "44.7.0",
-    "signature": "N1VlvmRgq+Qn3GBZJ89uuDp1svI7b8zDoRqa7SHvHmVw1YXq0EF5BdhQty9rhDWiunLOAWSCsGl/9cHBBt61BA=="
+    "signature": "hmfC97GpBtB/r68RzayLogLwypg8k29ryHYrsQ0qq8wnbKyzgW6fYh9pkN3qo/VBlTuIO8Isqcd4ENi8SOo+Bw=="
   }
 }
