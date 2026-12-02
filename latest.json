@@ -1,11 +1,11 @@
 {
-  "version": "1.4.15",
-  "notes": "- Settings > Connections: Show Lumen Features, with Lumen's status\n- Startup: no song loaded; library files read patiently; covers and the song row fixed",
-  "date": "2026-12-01T23:33:36.599Z",
+  "version": "1.4.16",
+  "notes": "- Section Times: a saved record of sections for songs without an Ableton set; Copy / Paste Times\n- Sections for a song with none save with the song; gold notices close by themselves",
+  "date": "2026-12-02T00:10:17.156Z",
   "interface": {
-    "file": "Player-1.4.15-update.zip",
-    "sha512": "cfe7f9d7eb3fd2839f0187390b01fe32ae2172a6138f312974c1b0074287c9d428bd4789208a25b1d38bc1a72f4f36fa70d9aee32d2795de12a6e70e95aa59f6",
+    "file": "Player-1.4.16-update.zip",
+    "sha512": "1f58779e778d1ddad00d45a105fc65a34231a31ef0a88200b934c8114a8c3088e8513977906ecd579cbde709288d0551279f2db988fbaad3b0d859dde1bd42cf",
     "electron": "44.7.0",
-    "signature": "yo35bMGht3jecHdbP1d/iCaKfNxRthaRMP7gs5So+9kPWnlr4zet8KKuC/njeh9vJ6cnzZJeHG+H512+mWiVDA=="
+    "signature": "wCi/H4o2Fpt8uVIzlet0ahi8+uvaXCFDtkfsLBcR/U9NweMuwERiWuOE8eH95rQjNA3DfsxXyW6OwAkpwiokBg=="
   }
 }
