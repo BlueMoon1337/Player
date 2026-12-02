@@ -546,6 +546,9 @@ function loopTitle(name: string, mode: LoopMode | null) {
 
 function sectionMenu(song: Song, i: number, engine: Engine, edit: Edit, looping: LoopMode | null): MenuEntry[] {
   const s = song.sections[i]
+  // As Song Settings ▸ Sections allows: not at the very start or end, nor on another section's start.
+  const canMoveTo = (t: number) =>
+    t > 0.05 && t <= song.duration - 0.1 && !song.sections.some((x) => x !== s && Math.abs(x.start - t) < 0.05)
   return [
     { label: `${looping === 'once' ? '✓ ' : ''}Repeat Once`, onClick: () => engine.toggleLoop(s.id, 'once') },
     { label: `${looping === 'forever' ? '✓ ' : ''}Repeat Until Turned Off`, onClick: () => engine.toggleLoop(s.id, 'forever') },
@@ -561,12 +564,16 @@ function sectionMenu(song: Song, i: number, engine: Engine, edit: Edit, looping:
     { label: 'Color', swatch: colorOf(s), submenu: sectionColorItems(s, edit) },
     {
       label: 'Move Start to Playhead',
-      disabled: i === 0,
-      onClick: () =>
+      disabled: i === 0 || !canMoveTo(engine.position),
+      onClick: () => {
+        // The playhead may have moved on while the menu was open.
+        const t = engine.position
+        if (!canMoveTo(t)) return
         edit('Move Section', () => {
-          s.start = engine.position
+          s.start = t
           song.sections.sort((a, b) => a.start - b.start)
-        }),
+        })
+      },
     },
     fadeItem(song, i, edit),
     'separator',
