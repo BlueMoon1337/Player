@@ -175,13 +175,42 @@ function peakOf(a: AnalyserNode): number {
   return peak
 }
 
+/**
+ * Every fader's level and mute, for every song: read from storage once and kept here. It grows
+ * with each song played, so a fader being dragged doesn't read and write all of it on every
+ * move: changes are written a moment after the last one (and when Player closes).
+ */
+let mixCache: Record<string, Partial<ChannelSettings>> | null = null
+let mixTimer: ReturnType<typeof setTimeout> | undefined
+
 function loadMix(): Record<string, Partial<ChannelSettings>> {
+  if (!mixCache) {
+    try {
+      const v = JSON.parse(localStorage.getItem(MIX_KEY) || '{}')
+      mixCache = v && typeof v === 'object' && !Array.isArray(v) ? v : {}
+    } catch {
+      mixCache = {}
+    }
+  }
+  return mixCache!
+}
+
+function writeMix() {
+  clearTimeout(mixTimer)
+  mixTimer = undefined
   try {
-    return JSON.parse(localStorage.getItem(MIX_KEY) || '{}')
+    localStorage.setItem(MIX_KEY, JSON.stringify(loadMix()))
   } catch {
-    return {}
+    /* storage unavailable */
   }
 }
+
+/** Writes the mix now if a change is waiting (before quitting). */
+export function flushMix() {
+  if (mixTimer !== undefined) writeMix()
+}
+
+if (typeof window !== 'undefined') window.addEventListener('pagehide', flushMix)
 
 export class Engine {
   readonly ctx: AudioContext
@@ -729,11 +758,7 @@ export class Engine {
     }
     for (const [name, g] of this.groups) out[this.groupKey(name)] = { volume: g.volume, mute: g.mute }
     out[this.masterKey()] = { volume: this.masterVolume }
-    try {
-      localStorage.setItem(MIX_KEY, JSON.stringify(out))
-    } catch {
-      /* storage unavailable */
-    }
+    if (mixTimer === undefined) mixTimer = setTimeout(writeMix, 400)
   }
 
   setChannel(id: string, patch: Partial<ChannelSettings>) {

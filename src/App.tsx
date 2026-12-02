@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { Engine, type JumpMode, type LoopMode } from './audio/engine'
+import { Engine, type JumpMode, type LoopMode, flushMix } from './audio/engine'
 import { type ImportResult, fileSource, importStems, isAudioFile } from './audio/importer'
 import { type ImportedPad, PAD_SOUNDS, PadPlayer } from './audio/pad'
 import { computePeaks } from './audio/peaks'
@@ -433,6 +433,7 @@ export default function App() {
       desktop?.onFlush(async () => {
         const waiting = [...saveTimers.current.values()]
         for (const w of waiting) window.clearTimeout(w.timer)
+        flushMix()
         await Promise.all([...waiting.map((w) => w.run()), flushLibrarySave(), flushSectionTimes()])
       }),
     [],
