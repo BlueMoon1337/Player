@@ -46,27 +46,42 @@ export function useLumenState(): LumenState | null {
  * once paired.
  */
 export async function pairWithLumen(): Promise<boolean> {
-  if (!desktop) return false
-  let r = await desktop.lumen.pair()
-  const on = r.lumen ? ` on “${r.lumen}”` : ''
-  while (r.askCode) {
-    const code = await promptDialog({
-      title: `Pair with Lumen${on}`,
-      message: r.message ?? 'Type the code Lumen shows.',
-      placeholder: '123 456',
-      confirmLabel: 'Pair',
-    })
-    if (code === null) {
-      // Closed: Lumen takes its code down.
-      void desktop.lumen.pair(undefined, true)
-      return false
+  // One pairing at a time (a box clicked twice, or Settings' Pair… meanwhile).
+  if (!desktop || pairing) return false
+  pairing = true
+  try {
+    let r = await desktop.lumen.pair()
+    const on = r.lumen ? ` on “${r.lumen}”` : ''
+    let note: string | null = null
+    while (r.askCode) {
+      const typed = await promptDialog({
+        title: `Pair with Lumen${on}`,
+        message: note ?? r.message ?? 'Type the code Lumen shows.',
+        placeholder: '123 456',
+        confirmLabel: 'Pair',
+      })
+      if (typed === null) {
+        // Closed: Lumen takes its code down.
+        void desktop.lumen.pair(undefined, true)
+        return false
+      }
+      // Typed as Lumen shows it ("123 456") or run together: its six digits.
+      const code = typed.replace(/[\s-]/g, '')
+      if (!/^\d{6}$/.test(code)) {
+        note = 'The code is the six digits Lumen shows, like 123 456.'
+        continue
+      }
+      note = null
+      r = await desktop.lumen.pair(code)
     }
-    r = await desktop.lumen.pair(code)
+    if (r.ok) return true
+    await alertDialog({ title: `Couldn’t pair with Lumen${on}`, message: r.message ?? 'Lumen didn’t pair.' })
+    return false
+  } finally {
+    pairing = false
   }
-  if (r.ok) return true
-  await alertDialog({ title: `Couldn’t pair with Lumen${on}`, message: r.message ?? 'Lumen didn’t pair.' })
-  return false
 }
+let pairing = false
 
 /** How many boxes are showing: Lumen is looked for while any is. */
 let showing = 0
