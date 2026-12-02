@@ -223,14 +223,18 @@ export class Library {
   async load(): Promise<LibraryData> {
     await fs.mkdir(this.songsDir, { recursive: true })
     const songs: SongRecord[] = []
+    /** Songs whose song.json is there (in some form) but couldn't be read: in iCloud, say. */
+    const unreadable: string[] = []
     for (const entry of await fs.readdir(this.songsDir, { withFileTypes: true })) {
       if (!entry.isDirectory() || !ID_RE.test(entry.name)) continue
       try {
         const rec = repairSong(JSON.parse(await fs.readFile(path.join(this.songsDir, entry.name, 'song.json'), 'utf8')), entry.name)
         if (rec) songs.push(rec)
+        else unreadable.push(entry.name)
       } catch {
         // Unfinished import or hand-edited file: skip rather than refuse to start.
-        await this.setAsideUnfinished(entry.name)
+        if (await this.hasSongJson(entry.name)) unreadable.push(entry.name)
+        else await this.setAsideUnfinished(entry.name)
       }
     }
     // The setlists. None on the first run; a file that can't be read (in iCloud and not coming
@@ -258,7 +262,14 @@ export class Library {
     } catch (e) {
       stateError = (e as Error).message
     }
-    return { root: this.root, songs, state, ...(stateError ? { stateError } : {}), ...(setAside ? { stateSetAside: true } : {}) }
+    return {
+      root: this.root,
+      songs,
+      state,
+      ...(stateError ? { stateError } : {}),
+      ...(setAside ? { stateSetAside: true } : {}),
+      ...(unreadable.length ? { unreadable } : {}),
+    }
   }
 
   /** A file's text, read patiently (iCloud may still be bringing it down); null if there's none. */
@@ -341,11 +352,15 @@ export class Library {
    * go to the system trash next launch, like a deleted song. Only when there's no song.json in any
    * form (an iCloud placeholder, ".song.json.icloud", is one) and nothing in it changed for a day.
    */
+  private async hasSongJson(id: string) {
+    const names = await fs.readdir(this.songDir(id)).catch(() => [] as string[])
+    return names.some((n) => n.toLowerCase().includes('song.json'))
+  }
+
   private async setAsideUnfinished(id: string) {
     try {
       const dir = this.songDir(id)
-      const names = await fs.readdir(dir)
-      if (names.some((n) => n.toLowerCase().includes('song.json'))) return
+      if (await this.hasSongJson(id)) return
       if (Date.now() - (await fs.stat(dir)).mtimeMs < 24 * 3600 * 1000) return
       await this.deleteSong(id)
     } catch {

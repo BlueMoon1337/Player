@@ -122,12 +122,14 @@ export async function loadLibrary(): Promise<void> {
   const demos = demoSongs()
   let saved: LibraryState | null = null
   let songs: Song[] = []
+  let unreadable: string[] = []
   let root: string | null = null
   if (desktop) {
     const data = await desktop.library.load()
     root = data.root
     saved = data.state
     songs = data.songs.map(songFromRecord)
+    unreadable = data.unreadable ?? []
     if (data.stateError) {
       stateUnreadable = true
       saveError?.(
@@ -146,6 +148,16 @@ export async function loadLibrary(): Promise<void> {
   const hiddenDemos = saved?.hiddenDemos ?? []
   const all: Record<string, Song> = {}
   for (const s of [...demos.filter((d) => !hiddenDemos.includes(d.id)), ...songs]) all[s.id] = s
+  // Songs in a setlist that couldn't be read this time are left out of it for now; the setlists
+  // aren't saved this session, so that they keep their places for when the songs can be read.
+  const held = new Set(unreadable)
+  const missing = new Set((saved?.setlists ?? []).flatMap((sl) => sl.songs.filter((id) => held.has(id))))
+  if (missing.size && !stateUnreadable) {
+    stateUnreadable = true
+    saveError?.(
+      `${missing.size === 1 ? 'A song' : `${missing.size} songs`} in your setlists couldn’t be read (in iCloud and not downloaded yet, perhaps), so ${missing.size === 1 ? 'it’s' : 'they’re'} left out for now. Setlist changes won’t be saved until Player is restarted with ${missing.size === 1 ? 'it' : 'them'} back, so ${missing.size === 1 ? 'its place isn’t' : 'their places aren’t'} lost.`,
+    )
+  }
   let setlists = (saved?.setlists ?? []).map((sl) => ({ ...sl, songs: sl.songs.filter((id) => all[id]) }))
   if (!setlists.length) setlists = [firstSetlist(Object.values(all).filter((s) => s.source === 'demo'))]
   const current = setlists.find((s) => s.id === saved?.currentSetlist) ?? setlists[0]

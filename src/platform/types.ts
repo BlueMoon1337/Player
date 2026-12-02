@@ -84,6 +84,8 @@ export interface LibraryData {
   stateError?: string
   /** library.json wasn't setlists (not JSON): kept as library.json.unreadable, and new ones started. */
   stateSetAside?: boolean
+  /** Song folders whose song.json is there but couldn't be read (in iCloud and not down yet, say). */
+  unreadable?: string[]
 }
 
 export interface CreatedSong {
