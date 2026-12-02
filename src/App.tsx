@@ -37,13 +37,16 @@ import {
   useLibrary,
   flushLibrarySave,
   hasOwnSections,
+  hasSections,
 } from './library/store'
 import {
   loadSectionTimes,
   matchesFor,
   onSectionTimesError,
   differsFromSaved,
+  flushSectionTimes,
   recordSectionTimes,
+  refreshSavedInfo,
   savedTimesFor,
   sectionsForSong,
 } from './library/sectionTimes'
@@ -424,7 +427,7 @@ export default function App() {
       desktop?.onFlush(async () => {
         const waiting = [...saveTimers.current.values()]
         for (const w of waiting) window.clearTimeout(w.timer)
-        await Promise.all([...waiting.map((w) => w.run()), flushLibrarySave()])
+        await Promise.all([...waiting.map((w) => w.run()), flushLibrarySave(), flushSectionTimes()])
       }),
     [],
   )
@@ -673,7 +676,7 @@ export default function App() {
   const offeredTimes = useRef(new Set<string>())
   useEffect(() => {
     const target = currentId ? lib.songs[currentId] : undefined
-    if (!target || hasOwnSections(target) || offeredTimes.current.has(target.id)) return
+    if (!target || hasSections(target) || offeredTimes.current.has(target.id)) return
     const match = savedTimesFor(target.id) ?? matchesFor(target)[0]
     if (!match) return
     offeredTimes.current.add(target.id)
@@ -683,11 +686,14 @@ export default function App() {
       text: `“${target.title}” has no sections. Section times${from} are saved: ${match.sections.map((s) => s.name).join(', ')}.`,
       action: {
         label: 'Use Saved Sections',
-        run: () =>
+        run: () => {
+          // Given sections meanwhile (the notice stays up a while): those are kept.
+          if (hasSections(target)) return
           editInScope(target, 'Use Saved Sections', () => {
             const { sections } = sectionsForSong(target, match.sections)
             if (sections.length) target.sections = sections
-          }),
+          })
+        },
       },
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1027,7 +1033,8 @@ export default function App() {
         // A song that came without sections: the ones it's first given are kept in Section Times,
         // for when it (or another version of it) is imported again. After that, a change to a
         // saved song's sections asks whether to update its saved times. Going back to none keeps them.
-        if (hasOwnSections({ ...changed, librarySections: undefined })) {
+        refreshSavedInfo(changed)
+        if (kind.sections && hasOwnSections({ ...changed, librarySections: undefined })) {
           const id = changed.id
           if (unmarked.current.has(id) && (!savedTimesFor(id) || autoTimes.current.has(id))) {
             recordSectionTimes(changed, changed.sections)

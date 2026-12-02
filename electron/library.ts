@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { LibraryData, LibraryState, PadRecord, SetlistRecord, SongEnd, SongRecord } from '../src/platform/types'
 import { type Section, isSectionColor } from '../src/audio/types'
+import { readPatiently } from './fileStream'
 
 const SONG_ENDS: SongEnd[] = ['cue', 'stay', 'link', 'overlap', 'crossfade']
 
@@ -219,14 +220,32 @@ export class Library {
     return path.join(this.root, 'Section Times.json')
   }
 
-  /** Section Times.json (the renderer checks each entry); null if there's none yet. */
+  /**
+   * Section Times.json (the renderer checks each entry); null if there's none yet. A file that
+   * can't be read (in iCloud and not coming down) is an error, not an empty list, so that the
+   * next save doesn't replace it.
+   */
   async loadSectionTimes(): Promise<unknown> {
+    const file = this.sectionTimesFile
+    let fh: Awaited<ReturnType<typeof fs.open>>
     try {
-      return JSON.parse(await fs.readFile(this.sectionTimesFile, 'utf8'))
+      fh = await fs.open(file, 'r')
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null
-      // Unreadable: kept aside, so the next save doesn't lose it.
-      if (e instanceof SyntaxError) await fs.copyFile(this.sectionTimesFile, `${this.sectionTimesFile}.unreadable`).catch(() => {})
+      throw e
+    }
+    let text: string
+    try {
+      const buf = Buffer.alloc((await fh.stat()).size)
+      text = buf.subarray(0, await readPatiently(fh, buf, 0, file)).toString('utf8')
+    } finally {
+      await fh.close()
+    }
+    try {
+      return JSON.parse(text)
+    } catch {
+      // Not JSON (edited by hand?): kept aside, as the next save replaces it.
+      await fs.copyFile(file, `${file}.unreadable`).catch(() => {})
       return null
     }
   }

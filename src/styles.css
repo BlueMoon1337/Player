@@ -1864,8 +1864,9 @@ button.link {
 
 /* ------------------------------------------------------------ asks & menus */
 
+/* Above popovers (60) and menus (70): a question asked from one is answered on top of it. */
 .ask-backdrop {
-  z-index: 60;
+  z-index: 80;
 }
 .dialog.ask {
   width: 420px;

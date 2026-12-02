@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { isAsking } from './Ask'
 
 interface Props {
   /** The button it points at. */
@@ -47,7 +48,8 @@ export function Popover({ anchor, className = '', ignore, onClose, onEscape, chi
       if (!box.current?.contains(t) && !(ignore && t.closest?.(ignore)) && !t.closest?.('.ctx-menu, .ask-backdrop')) onClose()
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      // A question asked from the popover (Remove…?) answers Escape itself.
+      if (e.key !== 'Escape' || isAsking()) return
       e.stopPropagation()
       if (!onEscape?.()) onClose()
     }

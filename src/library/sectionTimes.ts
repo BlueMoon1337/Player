@@ -34,9 +34,14 @@ export interface SectionTimesEntry {
 const WEB_KEY = 'player.sectionTimes'
 
 let entries: SectionTimesEntry[] = []
-let loaded = false
+/** 'failed': the file is there but couldn't be read, so nothing is written over it this session. */
+let state: 'loading' | 'loaded' | 'failed' = 'loading'
+let readError = ''
 const listeners = new Set<() => void>()
 let saveTimer: number | undefined
+let dirty = false
+/** Saves one at a time, in order, so an older list never lands after a newer one. */
+let writing: Promise<void> = Promise.resolve()
 let onError: ((text: string) => void) | null = null
 
 const emit = () => {
@@ -53,33 +58,53 @@ export async function loadSectionTimes(): Promise<void> {
   let raw: unknown = null
   try {
     raw = desktop ? await desktop.library.loadSectionTimes() : JSON.parse(localStorage.getItem(WEB_KEY) || 'null')
-  } catch {
-    raw = null
+  } catch (e) {
+    if (desktop) {
+      state = 'failed'
+      // Without Electron's "Error invoking remote method …: Error:" wrapping.
+      readError = (e as Error).message.replace(/^Error invoking remote method '[^']*': (\w*Error: )?/, '')
+      onError?.(`Couldn't read Section Times.json: ${readError}. Section times changed now won't be saved, so the file is left as it is.`)
+      emit()
+      return
+    }
+    raw = null // the web copy is unreadable: start again
   }
   // Anything saved meanwhile (before the file was read) is kept, ahead of what's read.
   const read = cleanEntries(raw)
   const ids = new Set(entries.map((e) => e.songId))
   entries = [...entries, ...read.filter((e) => !ids.has(e.songId))]
-  loaded = true
+  state = 'loaded'
   emit()
+  if (dirty) save()
 }
 
 function save() {
+  dirty = true
   window.clearTimeout(saveTimer)
-  saveTimer = window.setTimeout(() => {
-    if (!loaded) return save()
-    const data = { version: 1 as const, entries }
-    if (desktop) {
-      desktop.library.saveSectionTimes(data).catch((e: Error) => onError?.(`Couldn't save the section times: ${e.message}`))
-    } else {
-      try {
-        localStorage.setItem(WEB_KEY, JSON.stringify(data))
-      } catch (e) {
-        onError?.(`Couldn't save the section times: ${(e as Error).message}`)
-      }
-    }
-  }, 500)
+  if (state === 'loaded') saveTimer = window.setTimeout(() => void flushSectionTimes(), 500)
 }
+
+/** Writes any change now (before quitting). */
+export function flushSectionTimes(): Promise<void> {
+  window.clearTimeout(saveTimer)
+  if (!dirty || state !== 'loaded') return writing
+  dirty = false
+  const data = { version: 1 as const, entries }
+  if (!desktop) {
+    try {
+      localStorage.setItem(WEB_KEY, JSON.stringify(data))
+    } catch (e) {
+      onError?.(`Couldn't save the section times: ${(e as Error).message}`)
+    }
+    return writing
+  }
+  writing = writing.then(() =>
+    desktop!.library.saveSectionTimes(data).catch((e: Error) => onError?.(`Couldn't save the section times: ${e.message}`)),
+  )
+  return writing
+}
+
+if (!desktop) window.addEventListener('pagehide', () => void flushSectionTimes())
 
 /** Keeps only well-formed entries (the file can be edited by hand). */
 export function cleanEntries(raw: unknown): SectionTimesEntry[] {
@@ -133,7 +158,17 @@ export function savedTimesFor(songId: string): SectionTimesEntry | undefined {
 
 /** A section list as it's saved and copied: names, starts and chosen colors (not cuts or fades). */
 export function savedSections(sections: Section[]): SavedSection[] {
-  return sections.map((s) => ({ name: s.name, start: Math.round(s.start * 1000) / 1000, ...(s.color ? { color: s.color } : {}) }))
+  // As they read back from the file (cleanSections), so a saved song compares equal to itself.
+  return cleanSections(sections.map((s) => ({ name: s.name, start: Math.round(s.start * 1000) / 1000, ...(s.color ? { color: s.color } : {}) })))
+}
+
+/** A saved song renamed (or its tempo changed): its entry follows, keeping its times. */
+export function refreshSavedInfo(song: Song) {
+  const e = savedTimesFor(song.id)
+  if (!e || (e.title === song.title && e.artist === (song.artist ?? '') && e.bpm === song.bpm)) return
+  entries = entries.map((x) => (x === e ? { ...e, title: song.title, artist: song.artist ?? '', bpm: song.bpm } : x))
+  emit()
+  save()
 }
 
 /** Saves (or updates) a song's section times. */

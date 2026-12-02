@@ -159,6 +159,14 @@ export function setlistSongs(setlist: Setlist | undefined, s = state): Song[] {
  * Whether a song has sections of its own, not just the one an import without markers or an
  * Ableton set gives it ("Song", or "Start" before the first marker found).
  */
+/**
+ * Whether a song has sections at all: of its own, or in the current setlist's edit of it (what's
+ * shown). Saved section times are offered only to a song with neither.
+ */
+export function hasSections(song: Song): boolean {
+  return hasOwnSections(song) || hasOwnSections({ ...song, librarySections: undefined })
+}
+
 export function hasOwnSections(song: Song): boolean {
   const own = song.librarySections ?? song.sections
   return own.length > 1 || (own.length === 1 && !/^(song|start)$/i.test(own[0].name.trim()))

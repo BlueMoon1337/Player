@@ -56,6 +56,8 @@ const same = (a: SongSnapshot, b: SongSnapshot) => JSON.stringify(a) === JSON.st
 export interface ChangeKind {
   timing: boolean
   clickSource: boolean
+  /** The sections shown changed (names, times, colours, cuts…). */
+  sections: boolean
 }
 
 const kindOf = (a: SongSnapshot, b: SongSnapshot): ChangeKind => ({
@@ -65,6 +67,7 @@ const kindOf = (a: SongSnapshot, b: SongSnapshot): ChangeKind => ({
     a.clickOffset !== b.clickOffset ||
     JSON.stringify([a.tempos, a.meters]) !== JSON.stringify([b.tempos, b.meters]),
   clickSource: a.clickStem !== b.clickStem,
+  sections: JSON.stringify(a.sections) !== JSON.stringify(b.sections),
 })
 
 /** Called after a song changes (by an edit, undo or redo): refresh the engine, the views, and save. */

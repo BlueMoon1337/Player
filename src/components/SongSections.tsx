@@ -26,7 +26,7 @@ import {
   sectionsToText,
   useSectionTimes,
 } from '../library/sectionTimes'
-import { hasOwnSections } from '../library/store'
+import { hasOwnSections, hasSections } from '../library/store'
 
 const numbered = (name: string, n: number) => Array.from({ length: n }, (_, i) => `${name} ${i + 1}`)
 
@@ -154,7 +154,7 @@ export function SongSections({
   }, [clipNote])
 
   // A song with no sections of its own, with times saved for it (or another song by its title).
-  const suggested = hasOwnSections(song) ? undefined : (savedTimesFor(song.id) ?? matchesFor(song)[0])
+  const suggested = hasSections(song) ? undefined : (savedTimesFor(song.id) ?? matchesFor(song)[0])
 
   const saveTimes = (done: string) => {
     recordSectionTimes(song, song.sections)
