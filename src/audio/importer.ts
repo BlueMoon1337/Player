@@ -19,16 +19,20 @@ export function isAudioFile(f: File) {
 function stemName(fileName: string, prefix: string): string {
   const base = fileName.replace(/\.[^.]+$/, '')
   const trimmed = base.slice(prefix.length).replace(/^[\s_\-.]+/, '')
-  return trimmed || base
+  // "Keys 1" and "Keys 2" stay as they are, not "1" and "2".
+  return trimmed && !/^\d+$/.test(trimmed) ? trimmed : base
 }
 
+/**
+ * What every file name starts with (the song's name, "Way Maker_"), up to the last separator in it:
+ * "Bass", "Bells" and "Brass" share no word, so nothing is taken off ("ass", "ells").
+ */
 function commonPrefix(names: string[]): string {
   if (names.length < 2) return ''
   let p = names[0]
   for (const n of names) while (!n.startsWith(p)) p = p.slice(0, -1)
-  // Only keep it if it ends on a word boundary.
-  const m = p.match(/^(.*?)[\s_\-.]*$/)
-  return m && /[\s_\-.]$/.test(p) ? p : m ? m[1] : ''
+  const cut = Math.max(...[' ', '_', '-', '.'].map((c) => p.lastIndexOf(c)))
+  return cut < 0 ? '' : p.slice(0, cut + 1)
 }
 
 /** One stem to import: its original file name, and where to read it from. */
