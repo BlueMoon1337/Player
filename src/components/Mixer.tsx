@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type Engine, type EngineState, type GroupSettings, type LoopMode, faderToDb } from '../audio/engine'
 import { beatAt } from '../audio/grid'
 import { PAD_SOUNDS, type ImportedPad, type PadPlayer } from '../audio/pad'
 import { type BusId, TRACK_BUSES, busName, defaultTrackBus } from '../audio/routing'
 import { type Bus, type ChannelSettings, type Song, busLabel, busOptions, sectionIndexAt } from '../audio/types'
-import { type MenuEntry, confirmDialog, showContextMenu } from './Ask'
+import { type MenuEntry, confirmDialog, promptDialog, showContextMenu } from './Ask'
 import { busSettingsLocked } from './RoutingTabs'
 import { getSettings, setSetting, useSettings } from '../settings'
 import { Fader } from './Fader'
@@ -107,6 +107,8 @@ function useMeters() {
 interface StripProps {
   id: string
   name: string
+  /** The channel's own name, when it's been renamed (shown in its tooltip). */
+  ownName?: string
   className?: string
   volume: number
   mute: boolean
@@ -131,7 +133,7 @@ function Strip(p: StripProps) {
     <div
       className={`strip ${p.className ?? ''} ${p.mute ? 'muted' : ''} ${p.cyan ? 'cyan' : ''}`}
       onContextMenu={p.menu ? (e) => showContextMenu(e, p.menu!()) : undefined}
-      title={`${p.name}: ${faderToDb(p.volume)} dB`}
+      title={`${p.name}${p.ownName && p.ownName !== p.name ? ` (${p.ownName})` : ''}: ${faderToDb(p.volume)} dB`}
     >
       {p.onSolo ? (
         <button className={`btn-solo ${p.solo ? 'on' : ''}`} onClick={p.onSolo} title="Solo" aria-pressed={p.solo}>
@@ -142,9 +144,14 @@ function Strip(p: StripProps) {
       )}
       <Fader label={`${p.name} volume`} value={p.volume} onChange={p.onVolume} meterRef={p.meter} />
       <button className="strip-name" onClick={p.onMute} title={p.mute ? `Unmute ${p.name}` : `Mute ${p.name}`} aria-pressed={p.mute}>
-        <span>{p.name}</span>
-        {p.nameExtra}
-        {p.route && <span className="strip-bus">{p.route}</span>}
+        {/* The output (L, R…) above the name; a space kept for it on a strip without one, so the names line up. */}
+        <span className={`strip-bus ${p.route ? '' : 'none'}`} aria-hidden={!p.route}>
+          {p.route ?? 'L'}
+        </span>
+        <span className="strip-label">
+          <FadeName text={p.name} />
+          {p.nameExtra}
+        </span>
       </button>
       {p.expand && (
         <button
@@ -162,6 +169,28 @@ function Strip(p: StripProps) {
   )
 }
 
+/** A strip's name: one too long for the strip fades out at its right edge, rather than running into the next. */
+function FadeName({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [long, setLong] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const check = () => setLong(el.scrollWidth > el.clientWidth + 1)
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    // Measured again once the font has loaded (it's wider or narrower than the fallback).
+    void document.fonts?.ready.then(check)
+    return () => ro.disconnect()
+  }, [text])
+  return (
+    <span ref={ref} className={`strip-text ${long ? 'long' : ''}`}>
+      {text}
+    </span>
+  )
+}
+
 const shortRoute = (bus: Bus) => (bus === 'main' ? undefined : busLabel(bus).replace(/^Out | \(mono\)$/g, ''))
 
 export function Mixer(p: Props) {
@@ -176,6 +205,22 @@ export function Mixer(p: Props) {
   // Under Auto Pan the click and guide go out the left, everything else the right.
   const routeTag = (output: Bus | null) =>
     !output ? undefined : state.autoPan ? (output === 'mono:0' ? 'L' : 'R') : shortRoute(output)
+
+  /** A bus's name, as in Settings ▸ Buses (every song). */
+  const renameBus = async (id: BusId) => {
+    const own = busName(id, {})
+    const name = await promptDialog({
+      title: `Rename “${busName(id, getSettings().busNames)}”`,
+      message: `The bus's name in every song. Leave it empty for its usual name, “${own}”.`,
+      defaultValue: busName(id, getSettings().busNames),
+      placeholder: own,
+      confirmLabel: 'Rename',
+    })
+    if (name === null) return
+    const { [id]: _, ...rest } = getSettings().busNames
+    const clean = name.trim().slice(0, 40)
+    setSetting('busNames', !clean || clean === own ? rest : { ...rest, [id]: clean })
+  }
 
   /** A bus's output (Settings ▸ Buses). */
   const outputMenu = (id: BusId, current: Bus | null): MenuEntry[] => [
@@ -206,6 +251,42 @@ export function Mixer(p: Props) {
     { label: 'Tracks…', onClick: () => p.onRouting('tracks') },
   ]
 
+  /** A fader's name: as renamed, else its own. Tracks are renamed by name (every song), other channels by id. */
+  const nameKey = (c: EngineState['channels'][number]) => (c.group === 'stem' ? c.name : `@${c.id}`)
+  const labelOf = (c: EngineState['channels'][number]) => settings.trackNames[nameKey(c)]?.trim() || c.name
+  const renameChannel = async (c: EngineState['channels'][number]) => {
+    const name = await promptDialog({
+      title: `Rename “${labelOf(c)}”`,
+      message:
+        c.group === 'stem'
+          ? `Shown for the “${c.name}” track in every song. Its bus stays the same. Leave it empty for its own name.`
+          : `Leave it empty for its own name, “${c.name}”.`,
+      defaultValue: labelOf(c),
+      placeholder: c.name,
+      confirmLabel: 'Rename',
+    })
+    if (name === null) return
+    const key = nameKey(c)
+    const { [key]: _, ...rest } = getSettings().trackNames
+    const clean = name.trim().slice(0, 40)
+    setSetting('trackNames', !clean || clean === c.name ? rest : { ...rest, [key]: clean })
+  }
+  const renameItems = (c: EngineState['channels'][number]): MenuEntry[] => [
+    'separator',
+    { label: 'Rename…', onClick: () => void renameChannel(c) },
+    ...(labelOf(c) !== c.name
+      ? [
+          {
+            label: `Use Its Own Name (“${c.name}”)`,
+            onClick: () => {
+              const { [nameKey(c)]: _, ...rest } = getSettings().trackNames
+              setSetting('trackNames', rest)
+            },
+          },
+        ]
+      : []),
+  ]
+
   const channelStrip = (c: EngineState['channels'][number], className = '', extra: Partial<StripProps> = {}) => {
     const set = (patch: Partial<ChannelSettings>) => engine.setChannel(c.id, patch)
     const s = c.settings
@@ -218,7 +299,8 @@ export function Mixer(p: Props) {
       <Strip
         key={c.id}
         id={c.id}
-        name={c.name}
+        name={labelOf(c)}
+        ownName={c.name}
         className={`${c.group} ${className} ${busMuted ? 'bus-muted' : ''}`}
         volume={s.volume}
         mute={s.mute}
@@ -234,6 +316,7 @@ export function Mixer(p: Props) {
           { label: 'Reset Volume', onClick: () => set({ volume: 0.75 }) },
           ...(c.group === 'stem' ? (['separator', ...trackMenu(c.name, c.busGroup)] as MenuEntry[]) : []),
           ...(c.id === 'click' ? (['separator', ...outputMenu('click', c.output)] as MenuEntry[]) : []),
+          ...renameItems(c),
         ]}
         {...extra}
       />
@@ -436,6 +519,8 @@ export function Mixer(p: Props) {
                       { label: 'Reset Volume', onClick: () => setGroup(g.id, { volume: 0.75 }) },
                       'separator',
                       ...outputMenu(g.id, g.output),
+                      'separator',
+                      { label: 'Rename…', onClick: () => void renameBus(g.id) },
                     ]}
                   />
                   {open && <div className="strip-sub">{members.map((c) => channelStrip(c, 'sub'))}</div>}

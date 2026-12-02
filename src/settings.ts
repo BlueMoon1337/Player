@@ -42,6 +42,12 @@ export interface Settings {
   busOutputs: Record<string, string>
   /** Settings ▸ Buses: buses given another name. */
   busNames: Record<string, string>
+  /**
+   * Faders given another name (right-click ▸ Rename): a track by its own name, in every song;
+   * the click's parts and the Cue by their channel ("@click", "@cues"…). Only the label changes:
+   * routing still goes by the track's own name.
+   */
+  trackNames: Record<string, string>
   /** Random Countdown and Outro boxes at the ends of the song list, which play them in Lumen (desktop). */
   lumenBoxes: boolean
 }
@@ -64,6 +70,7 @@ const DEFAULTS: Settings = {
   trackBuses: {},
   busOutputs: {},
   busNames: {},
+  trackNames: {},
 }
 
 const KEY = 'player.prefs.v1'
