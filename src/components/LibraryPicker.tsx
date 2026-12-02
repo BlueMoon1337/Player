@@ -43,9 +43,11 @@ const RECENT = 5
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
+/** The group of songs with no artist (or album) given; one named "Unknown Pleasures" isn't it. */
+const isUnknown = (name: string) => name === UNKNOWN_ARTIST || name === UNKNOWN_ALBUM
+
 /** Alphabetical, with the "Unknown" group last. */
-const byName = (a: string, b: string) =>
-  (a.startsWith('Unknown ') ? 1 : 0) - (b.startsWith('Unknown ') ? 1 : 0) || collator.compare(a, b)
+const byName = (a: string, b: string) => (isUnknown(a) ? 1 : 0) - (isUnknown(b) ? 1 : 0) || collator.compare(a, b)
 
 /** The letter a name is filed under: accents dropped, digits and symbols under #. */
 function letterOf(name: string) {
@@ -162,7 +164,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
         key={g.name}
         className={`lp-row lp-song ${kind === 'artist' ? 'lp-artist' : ''}`}
         onClick={() =>
-          go({ kind: 'songs', title: g.name, [kind]: g.name.startsWith('Unknown ') ? null : g.name })
+          go({ kind: 'songs', title: g.name, [kind]: isUnknown(g.name) ? null : g.name })
         }
       >
         <img src={g.songs[0].artwork} alt="" draggable={false} onError={coverFallback(g.songs[0].title)} />
