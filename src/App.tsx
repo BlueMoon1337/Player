@@ -685,13 +685,18 @@ export default function App() {
   useEffect(() => {
     const target = currentId ? lib.songs[currentId] : undefined
     if (!target || hasSections(target) || offeredTimes.current.has(target.id)) return
-    const match = savedTimesFor(target.id) ?? matchesFor(target)[0]
+    // Its own saved times, else the closest in length of another song's with its title; times that
+    // all start past its end (a much shorter version) aren't offered.
+    const own = savedTimesFor(target.id)
+    const match = [...(own ? [own] : []), ...matchesFor(target)].find((m) => sectionsForSong(target, m.sections).sections.length)
     if (!match) return
     offeredTimes.current.add(target.id)
     const from = match.songId === target.id ? '' : ` from “${match.title}”${match.artist ? ` (${match.artist})` : ''}`
+    const names = match.sections.map((s) => s.name)
+    const listed = names.length > 6 ? `${names.slice(0, 5).join(', ')} and ${names.length - 5} more` : names.join(', ')
     setNotice({
       kind: 'info',
-      text: `“${target.title}” has no sections. Section times${from} are saved: ${match.sections.map((s) => s.name).join(', ')}.`,
+      text: `“${target.title}” has no sections. Section times${from} are saved: ${listed}.`,
       action: {
         label: 'Use Saved Sections',
         run: () => {
