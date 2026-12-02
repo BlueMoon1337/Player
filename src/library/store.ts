@@ -324,8 +324,10 @@ export function newSetlist(name: string, songs: string[] = [], makeCurrent = tru
 
 export function renameSetlist(id: string, name: string) {
   const sl = state.setlists.find((s) => s.id === id)
-  if (!sl || !name.trim() || sl.name === name) return
-  setlistStep(`Rename Setlist to “${name}”`, () => replaceSetlist(id, (s) => ({ ...s, name: name.trim() })))
+  const clean = name.trim()
+  // "Sunday " for "Sunday" changes nothing, so there's nothing to undo.
+  if (!sl || !clean || sl.name === clean) return
+  setlistStep(`Rename Setlist to “${clean}”`, () => replaceSetlist(id, (s) => ({ ...s, name: clean })))
 }
 
 export function duplicateSetlist(id: string) {
