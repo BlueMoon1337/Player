@@ -17,7 +17,7 @@ import {
   trackBus,
 } from '../audio/routing'
 import { type Bus, busOptions, busTopChannel } from '../audio/types'
-import { getSettings, setSetting, useSettings } from '../settings'
+import { entryOf, getSettings, setSetting, useSettings } from '../settings'
 import { alertDialog, confirmDialog, promptDialog, showContextMenu } from './Ask'
 
 /** Auto Pan decides the outputs on a stereo device; routing waits until it's off. */
@@ -138,7 +138,7 @@ export function TracksTab({ state }: { state: EngineState }) {
       (t) =>
         !q ||
         t.name.toLowerCase().includes(q) ||
-        !!s.trackNames[t.name]?.toLowerCase().includes(q) ||
+        !!entryOf(s.trackNames, t.name)?.toLowerCase().includes(q) ||
         busName(t.bus, s.busNames).toLowerCase().includes(q),
     )
   const changed = Object.keys(s.trackBuses).length > 0
@@ -159,7 +159,7 @@ export function TracksTab({ state }: { state: EngineState }) {
             <LinkRow
               key={t.name}
               // A track renamed on its fader: that name, and its own.
-              name={s.trackNames[t.name] ? `${s.trackNames[t.name]} (${t.name})` : t.name}
+              name={entryOf(s.trackNames, t.name) ? `${entryOf(s.trackNames, t.name)} (${t.name})` : t.name}
               value={busName(t.bus, s.busNames)}
               changed={t.bus !== defaultTrackBus(t.name)}
               onClick={() => setOpen(t.name)}

@@ -4,7 +4,7 @@ import { KEYS, type Song } from '../audio/types'
 import { SongSections } from './SongSections'
 import { SongTempos, SongTimeSignatures, TIME_SIGNATURES } from './SongTiming'
 import type { SectionScope } from './Timeline'
-import { useSettings } from '../settings'
+import { entryOf, useSettings } from '../settings'
 
 /** The audio output devices, kept up to date as they come and go. */
 export function useAudioDevices() {
@@ -165,7 +165,7 @@ export function EditPanel({ song, edit, pads }: Omit<EditProps, 'engine'> & { pa
               <option value="">Generated</option>
               {(song.stems.length ? song.stems : (song.stemFiles ?? [])).map((s) => (
                 <option key={s.id} value={s.id}>
-                  {trackNames[s.name] ? `${trackNames[s.name]} (${s.name})` : s.name}
+                  {entryOf(trackNames, s.name) ? `${entryOf(trackNames, s.name)} (${s.name})` : s.name}
                 </option>
               ))}
             </select>

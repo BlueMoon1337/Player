@@ -6,7 +6,7 @@ import { type BusId, TRACK_BUSES, autoPanOutput, busName, defaultTrackBus } from
 import { type Bus, type ChannelSettings, type Song, busLabel, busOptions, parseBus, sectionIndexAt } from '../audio/types'
 import { type MenuEntry, confirmDialog, promptDialog, showContextMenu } from './Ask'
 import { busSettingsLocked } from './RoutingTabs'
-import { getSettings, setSetting, useSettings } from '../settings'
+import { entryOf, getSettings, setSetting, useSettings } from '../settings'
 import { Fader } from './Fader'
 import { LoopForeverIcon, LoopOnceIcon } from './LoopIcons'
 import { ConsoleButton, consoleMenu, useConsoleState } from './ConsoleButton'
@@ -216,7 +216,7 @@ export function Mixer(p: Props) {
 
   /** Left / Right ▸ for a fader: its side, or as usual (`usual` says what that is). */
   const sideMenu = (key: string, usual: string): MenuEntry => {
-    const own = settings.faderSides[key]
+    const own = entryOf(settings.faderSides, key)
     const set = (side: Side | null) => {
       const { [key]: _, ...rest } = getSettings().faderSides
       setSetting('faderSides', side ? { ...rest, [key]: side } : rest)
@@ -236,7 +236,7 @@ export function Mixer(p: Props) {
   /** What a channel does when not put on a side itself: as its bus is put, else as usual. */
   const usualFor = (c: EngineState['channels'][number]) => {
     const busId: BusId = c.id === 'click' ? 'click' : c.id === 'cues' ? 'guide' : (c.busGroup ?? 'aux')
-    const busSide = c.group === 'stem' || c.id === 'cues' ? (settings.faderSides[busSideKey(busId)] as Side | undefined) : undefined
+    const busSide = c.group === 'stem' || c.id === 'cues' ? (entryOf(settings.faderSides, busSideKey(busId)) as Side | undefined) : undefined
     return busSide ? `${c.id === 'cues' ? 'As the Guide Bus' : 'As Its Bus'} (${sideName(busSide)})` : usualForBus(busId)
   }
 
@@ -287,7 +287,7 @@ export function Mixer(p: Props) {
 
   /** A fader's name: as renamed, else its own. Tracks are renamed by name (every song), other channels by id. */
   const nameKey = sideKey
-  const labelOf = (c: EngineState['channels'][number]) => settings.trackNames[nameKey(c)]?.trim() || c.name
+  const labelOf = (c: EngineState['channels'][number]) => entryOf(settings.trackNames, nameKey(c))?.trim() || c.name
   const renameChannel = async (c: EngineState['channels'][number]) => {
     const name = await promptDialog({
       title: `Rename “${labelOf(c)}”`,
