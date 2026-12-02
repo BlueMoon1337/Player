@@ -1,11 +1,11 @@
 {
-  "version": "1.4.23",
-  "notes": "- Routing: a Gayageum track goes to Aux, not the Click bus",
-  "date": "2026-12-02T13:21:50.753Z",
+  "version": "1.4.24",
+  "notes": "- Setlists: a song that can't be read at launch keeps its place\n- A window that fails to draw says so, and can still stop the music\n- Settings: a click sound or cue language this version doesn't know is reset\n- Library sizes: 999.6 MB reads 1.0 GB, not 1000 MB\n- Fade handle: reads -1:00.0, not -0:60.0, near a minute\n- Song map: Move Start to Playhead can't stack two sections\n- Library: an import that never finished doesn't keep its stems forever\n- Shortcuts: a key held down acts once",
+  "date": "2026-12-02T13:43:45.137Z",
   "interface": {
-    "file": "Player-1.4.23-update.zip",
-    "sha512": "ae0ed775b43097d957a8dc5a9f35b705f421991eaa4faeb4550c5762ac40cc6d95d55c19515434ce52763dbde1b5ff9fdf827f66f351bb16657c8eba62066888",
+    "file": "Player-1.4.24-update.zip",
+    "sha512": "fb03d6c4384bf73922c13952b39fab3d9db4b5809a4066b005f98c7df35a523d3d9f2233032ef2a34e283a7f8c0eb914e18d4e8509f361968e97b51e671f107f",
     "electron": "44.7.0",
-    "signature": "A3KsmtU4bRy6Q9P2wwfJfcRZqlGzQO818Ww4pM860fYwgdMscAzx8jCGHwubbGmi2J6DWKJde5h6vGaNnj3JBg=="
+    "signature": "3qg63ETudgNhHVdkGlb4WbqSltAbFpaB1fYyc5XRj0rjjw4SvaAzBfAQouINh2PbsHgPwfuRHTa7WE6mGce+Bw=="
   }
 }
