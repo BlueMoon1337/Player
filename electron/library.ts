@@ -230,6 +230,7 @@ export class Library {
         if (rec) songs.push(rec)
       } catch {
         // Unfinished import or hand-edited file: skip rather than refuse to start.
+        await this.setAsideUnfinished(entry.name)
       }
     }
     // The setlists. None on the first run; a file that can't be read (in iCloud and not coming
@@ -332,6 +333,24 @@ export class Library {
     if (json.length > 20_000_000) throw new Error('Too many section times to save')
     await fs.mkdir(this.root, { recursive: true })
     await writeJsonAtomic(this.sectionTimesFile, { version: 1, entries: d.entries })
+  }
+
+  /**
+   * A song folder an import never finished (Player quit or crashed part-way through): stems copied
+   * in, but no song.json. It's invisible in the library, so it's moved to the library's trash, to
+   * go to the system trash next launch, like a deleted song. Only when there's no song.json in any
+   * form (an iCloud placeholder, ".song.json.icloud", is one) and nothing in it changed for a day.
+   */
+  private async setAsideUnfinished(id: string) {
+    try {
+      const dir = this.songDir(id)
+      const names = await fs.readdir(dir)
+      if (names.some((n) => n.toLowerCase().includes('song.json'))) return
+      if (Date.now() - (await fs.stat(dir)).mtimeMs < 24 * 3600 * 1000) return
+      await this.deleteSong(id)
+    } catch {
+      /* left as it is */
+    }
   }
 
   /** Deletes a song so that it can still be restored until the next launch. */
