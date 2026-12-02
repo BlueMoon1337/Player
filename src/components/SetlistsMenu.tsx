@@ -100,7 +100,8 @@ const SORTS: Record<LibrarySort, (a: Song, b: Song) => number> = {
 function formatBytes(n: number): string {
   const units = ['bytes', 'KB', 'MB', 'GB']
   let i = 0
-  while (n >= 1000 && i < units.length - 1) {
+  // As shown (rounded): 999.6 MB is 1.0 GB, not 1000 MB.
+  while (Math.round(n) >= 1000 && i < units.length - 1) {
     n /= 1000
     i++
   }
