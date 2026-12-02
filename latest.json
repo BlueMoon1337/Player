@@ -1,11 +1,11 @@
 {
-  "version": "1.4.19",
-  "notes": "- Mixer: put a fader on the left or right\n- Mixer: rename faders; long names fade; L/R above the name",
-  "date": "2026-12-02T00:57:06.648Z",
+  "version": "1.4.20",
+  "notes": "- Mac: a window reopened from the Dock saves its last edits when it closes\n- Mixer: a renamed or sided track follows its name however a song writes it\n- Escape closes an open menu only; Update never saves an empty song\n- Song Settings > Sections: saved times that fit, and none lost to an empty song\n- Mixer: tracks named like built-in names no longer break it\n- Library: an unreadable setlists file is no longer replaced\n- Section Times: offer only saved times that fit the song\n- Mixer: a fader on one side plays at the same level with or without Auto Pan\n- Section Times: paste from spreadsheets and match titles in any script\n- Setlists window: Enter and Space work on its rows and buttons\n- Library: one malformed song.json no longer stops the library opening\n- Mixer: moving a fader no longer rereads and rewrites every song's mix\n- Renamed tracks in Song Settings > Click; notice edits follow the current scope; web clipboard\n- Left / Right: the Click bus and the Guide bus carry their side to their tracks and the Cue\n- Mixer fixes: click stem renames carry over, side badge only on pairs, Master name aligned",
+  "date": "2026-12-02T02:56:28.501Z",
   "interface": {
-    "file": "Player-1.4.19-update.zip",
-    "sha512": "7b1eded3843916600e190af85717a7ad59af454db45f46b840bb92df3badba1f8eecea06e99dacfc9cb7d15d3b6e1de723e3012bb9fe477430a3705a4ac1781a",
+    "file": "Player-1.4.20-update.zip",
+    "sha512": "12dc9a96bc64b753b05287401eff909ca18076f647708e557f56a7b7b584503a19a5b7114db11e5d40c524e89446abc5b08a80d17d582ff8fefb0c18484cb9e8",
     "electron": "44.7.0",
-    "signature": "rv9jmQivrIgQI70AmxEztB0T/mf4QlisqRnIc01rcQsI0BHt8s2Ss3jwTIp8Hjbq8wg7rkjr8fEcFLkcvIvNCg=="
+    "signature": "sgMbFd1SLKGDsPfFg3AtXeb6k8Fe4C3lGDE/Hj3gTYW4xz4+GHbHhBeJKodJrmE6P86Xb9zXUoIlqrVhfJC4CA=="
   }
 }
