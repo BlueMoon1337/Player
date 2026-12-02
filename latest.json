@@ -1,11 +1,11 @@
 {
-  "version": "1.4.18",
-  "notes": "- Setlists & Library > Section Times: the saved times in the main library window",
-  "date": "2026-12-02T00:39:00.749Z",
+  "version": "1.4.19",
+  "notes": "- Mixer: put a fader on the left or right\n- Mixer: rename faders; long names fade; L/R above the name",
+  "date": "2026-12-02T00:57:06.648Z",
   "interface": {
-    "file": "Player-1.4.18-update.zip",
-    "sha512": "362db0d4b45787c269d74525efa7c730416d129ca93f1c6be5cfa774a029538db6612c5f7d041c63f42126acb31d53ea6bc57d43e9867716ebe3fb29a25af17f",
+    "file": "Player-1.4.19-update.zip",
+    "sha512": "7b1eded3843916600e190af85717a7ad59af454db45f46b840bb92df3badba1f8eecea06e99dacfc9cb7d15d3b6e1de723e3012bb9fe477430a3705a4ac1781a",
     "electron": "44.7.0",
-    "signature": "hmfC97GpBtB/r68RzayLogLwypg8k29ryHYrsQ0qq8wnbKyzgW6fYh9pkN3qo/VBlTuIO8Isqcd4ENi8SOo+Bw=="
+    "signature": "rv9jmQivrIgQI70AmxEztB0T/mf4QlisqRnIc01rcQsI0BHt8s2Ss3jwTIp8Hjbq8wg7rkjr8fEcFLkcvIvNCg=="
   }
 }
