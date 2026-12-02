@@ -313,10 +313,17 @@ export function sectionsForSong(song: Song, pasted: SavedSection[]): { sections:
 
 export async function copyText(text: string): Promise<void> {
   if (desktop) return desktop.clipboard.writeText(text)
+  if (!navigator.clipboard?.writeText) throw new Error('this browser doesn’t let pages copy')
   await navigator.clipboard.writeText(text)
 }
 
 export async function pasteText(): Promise<string> {
   if (desktop) return desktop.clipboard.readText()
-  return navigator.clipboard.readText()
+  // Some browsers don't let a page read the clipboard at all, or only when allowed.
+  if (!navigator.clipboard?.readText) throw new Error('this browser doesn’t let pages read the clipboard; paste from a saved song instead, or use the desktop app')
+  try {
+    return await navigator.clipboard.readText()
+  } catch {
+    throw new Error('the browser didn’t allow it (allow Player to see the clipboard, then try again)')
+  }
 }

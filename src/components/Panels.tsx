@@ -4,6 +4,7 @@ import { KEYS, type Song } from '../audio/types'
 import { SongSections } from './SongSections'
 import { SongTempos, SongTimeSignatures, TIME_SIGNATURES } from './SongTiming'
 import type { SectionScope } from './Timeline'
+import { useSettings } from '../settings'
 
 /** The audio output devices, kept up to date as they come and go. */
 export function useAudioDevices() {
@@ -75,6 +76,8 @@ export interface PadChoices {
 }
 
 export function EditPanel({ song, edit, pads }: Omit<EditProps, 'engine'> & { pads?: PadChoices }) {
+  // A track renamed on its fader goes by that name here too (and its own).
+  const { trackNames } = useSettings()
   return (
     <div className="panel edit-panel">
       <div className="panel-head">
@@ -162,7 +165,7 @@ export function EditPanel({ song, edit, pads }: Omit<EditProps, 'engine'> & { pa
               <option value="">Generated</option>
               {(song.stems.length ? song.stems : (song.stemFiles ?? [])).map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name}
+                  {trackNames[s.name] ? `${trackNames[s.name]} (${s.name})` : s.name}
                 </option>
               ))}
             </select>

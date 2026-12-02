@@ -210,9 +210,12 @@ export default function App() {
    * goes where the first did.
    */
   const unmarked = useRef(new Set<string>())
+  // Read through a ref: an edit made from a notice's button runs after the notice was put up.
+  const scopeChoiceRef = useRef(scopeChoice)
+  scopeChoiceRef.current = scopeChoice
   const sectionScopeFor = (target: Song): 'setlist' | 'all' => {
     if (!hasOwnSections(target)) unmarked.current.add(target.id)
-    return scopeChoice ?? (unmarked.current.has(target.id) ? 'all' : 'setlist')
+    return scopeChoiceRef.current ?? (unmarked.current.has(target.id) ? 'all' : 'setlist')
   }
   const endScope = () => {
     setScopeChoice(null)
