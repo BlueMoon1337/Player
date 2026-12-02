@@ -957,6 +957,12 @@ export default function App() {
       }
       if (setlistsOpen) return
       if (inTextField(t) || t.closest('[role=slider]') || mod || e.altKey) return
+      // A key held down (or a foot pedal held a moment too long) acts once: play, the fade and the
+      // loops are toggles, and repeating would undo them again. ← and → may be held to move on.
+      if (e.repeat && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') {
+        if (e.code === 'Space') e.preventDefault()
+        return
+      }
       const cur = engine.currentSong
       if (e.code === 'Space') {
         e.preventDefault()
