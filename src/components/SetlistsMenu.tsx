@@ -208,6 +208,8 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
       }
       if (e.key === 'Escape') onClose()
       else if (view === 'times') return
+      // A focused button or row presses itself rather than loading the selected song.
+      else if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).closest('.setlists button, .setlists [role=button], .setlists a')) return
       else if (e.key === 'Delete' || e.key === 'Backspace') void deleteSelected()
       else if (e.key === 'ArrowDown') setSelected((s) => Math.min(shown.length - 1, s === null ? 0 : s + 1))
       else if (e.key === 'ArrowUp') setSelected((s) => Math.max(0, s === null ? 0 : s - 1))
@@ -318,6 +320,13 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
                 onClick={() => {
                   setCurrentSetlist(sl.id)
                   setView('setlist')
+                }}
+                onKeyDown={(e) => {
+                  if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+                    e.preventDefault()
+                    setCurrentSetlist(sl.id)
+                    setView('setlist')
+                  }
                 }}
                 onDoubleClick={() => void askRename(sl.id, sl.name)}
                 onContextMenu={(e) => showContextMenu(e, setlistMenu(sl.id, sl.name))}

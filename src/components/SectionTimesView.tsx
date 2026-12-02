@@ -137,6 +137,12 @@ export function SectionTimesView({ onClose }: { onClose: () => void }) {
                     aria-expanded={isOpen}
                     title={isOpen ? 'Hide its times' : 'Show its times'}
                     onClick={() => setOpen(isOpen ? null : e.songId)}
+                    onKeyDown={(ev) => {
+                      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === ev.currentTarget) {
+                        ev.preventDefault()
+                        setOpen(isOpen ? null : e.songId)
+                      }
+                    }}
                   >
                     <img src={song?.artwork ?? ''} alt="" draggable={false} onError={coverFallback(e.title)} />
                     <span className="sl-title">
