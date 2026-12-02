@@ -472,6 +472,7 @@ export default function App() {
     engine.setMidiOut(settings.midiOut)
     engine.sectionPreroll = settings.sectionPreroll
     engine.setRouting(settings.trackBuses, settings.busOutputs)
+    engine.setSides(settings.faderSides)
   }, [settings])
 
   // Desktop: keep the display awake and guard quitting while audio runs.

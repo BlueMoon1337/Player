@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { type Engine, type EngineState, type GroupSettings, type LoopMode, faderToDb } from '../audio/engine'
+import { type Engine, type EngineState, type GroupSettings, type LoopMode, type Side, faderToDb, sideKey } from '../audio/engine'
 import { beatAt } from '../audio/grid'
 import { PAD_SOUNDS, type ImportedPad, type PadPlayer } from '../audio/pad'
-import { type BusId, TRACK_BUSES, busName, defaultTrackBus } from '../audio/routing'
+import { type BusId, TRACK_BUSES, autoPanOutput, busName, defaultTrackBus } from '../audio/routing'
 import { type Bus, type ChannelSettings, type Song, busLabel, busOptions, sectionIndexAt } from '../audio/types'
 import { type MenuEntry, confirmDialog, promptDialog, showContextMenu } from './Ask'
 import { busSettingsLocked } from './RoutingTabs'
@@ -202,9 +202,42 @@ export function Mixer(p: Props) {
   const [openBuses, setOpenBuses] = useState<Set<string>>(new Set())
   const [padVolume, setPadVolume] = useState(pad.volume)
 
-  // Under Auto Pan the click and guide go out the left, everything else the right.
-  const routeTag = (output: Bus | null) =>
-    !output ? undefined : state.autoPan ? (output === 'mono:0' ? 'L' : 'R') : shortRoute(output)
+  // Under Auto Pan the click and guide go out the left, everything else the right (unless put on
+  // a side). Without it, the output, and the side it's panned to.
+  const routeTag = (output: Bus | null, side: Side | null = null) =>
+    !output
+      ? undefined
+      : state.autoPan
+        ? output === 'mono:0'
+          ? 'L'
+          : 'R'
+        : [shortRoute(output), side].filter(Boolean).join(' ') || undefined
+
+  /** Left / Right ▸ for a fader: its side, or as usual (`usual` says what that is). */
+  const sideMenu = (key: string, usual: string): MenuEntry => {
+    const own = settings.faderSides[key]
+    const set = (side: Side | null) => {
+      const { [key]: _, ...rest } = getSettings().faderSides
+      setSetting('faderSides', side ? { ...rest, [key]: side } : rest)
+    }
+    return {
+      label: 'Left / Right',
+      submenu: [
+        { label: `${!own ? '✓ ' : ''}${usual}`, onClick: () => set(null) },
+        { label: `${own === 'L' ? '✓ ' : ''}Left`, onClick: () => set('L') },
+        { label: `${own === 'R' ? '✓ ' : ''}Right`, onClick: () => set('R') },
+      ],
+    }
+  }
+  const sideName = (s: Side) => (s === 'L' ? 'Left' : 'Right')
+  /** What a bus does when not put on a side. */
+  const usualForBus = (id: BusId) => (state.autoPan ? `As Usual (${autoPanOutput(id) === 'mono:0' ? 'Left' : 'Right'})` : 'Both Sides')
+  /** What a channel does when not put on a side itself: as its bus is put, else as usual. */
+  const usualFor = (c: EngineState['channels'][number]) => {
+    const busId: BusId = c.id === 'click' ? 'click' : c.id === 'cues' ? 'guide' : (c.busGroup ?? 'aux')
+    const busSide = c.group === 'stem' ? (settings.faderSides[`bus:${busId}`] as Side | undefined) : undefined
+    return busSide ? `As Its Bus (${sideName(busSide)})` : usualForBus(busId)
+  }
 
   /** A bus's name, as in Settings ▸ Buses (every song). */
   const renameBus = async (id: BusId) => {
@@ -252,7 +285,7 @@ export function Mixer(p: Props) {
   ]
 
   /** A fader's name: as renamed, else its own. Tracks are renamed by name (every song), other channels by id. */
-  const nameKey = (c: EngineState['channels'][number]) => (c.group === 'stem' ? c.name : `@${c.id}`)
+  const nameKey = sideKey
   const labelOf = (c: EngineState['channels'][number]) => settings.trackNames[nameKey(c)]?.trim() || c.name
   const renameChannel = async (c: EngineState['channels'][number]) => {
     const name = await promptDialog({
@@ -309,13 +342,14 @@ export function Mixer(p: Props) {
         onMute={() => set({ mute: !s.mute })}
         onSolo={() => set({ solo: !s.solo })}
         meter={meter(c.group === 'click' && c.id !== 'cues' ? () => clickMeter(engine, c.id) : () => engine.meter(c.id))}
-        route={routeTag(c.output)}
+        route={routeTag(c.output, c.side)}
         menu={() => [
           { label: s.mute ? 'Unmute' : 'Mute', onClick: () => set({ mute: !s.mute }) },
           { label: s.solo ? 'Unsolo' : 'Solo', onClick: () => set({ solo: !s.solo }) },
           { label: 'Reset Volume', onClick: () => set({ volume: 0.75 }) },
           ...(c.group === 'stem' ? (['separator', ...trackMenu(c.name, c.busGroup)] as MenuEntry[]) : []),
           ...(c.id === 'click' ? (['separator', ...outputMenu('click', c.output)] as MenuEntry[]) : []),
+          ...(c.group === 'stem' || c.id === 'click' || c.id === 'cues' ? (['separator', sideMenu(sideKey(c), usualFor(c))] as MenuEntry[]) : []),
           ...renameItems(c),
         ]}
         {...extra}
@@ -502,7 +536,7 @@ export function Mixer(p: Props) {
                     onMute={() => setGroup(g.id, { mute: !g.settings.mute })}
                     onSolo={() => setGroup(g.id, { solo: !g.settings.solo })}
                     meter={meter(() => engine.groupMeter(g.id))}
-                    route={routeTag(g.output)}
+                    route={routeTag(g.output, g.side)}
                     expand={{
                       open,
                       label: members.length === 1 ? 'its track' : `its ${members.length} tracks`,
@@ -519,6 +553,7 @@ export function Mixer(p: Props) {
                       { label: 'Reset Volume', onClick: () => setGroup(g.id, { volume: 0.75 }) },
                       'separator',
                       ...outputMenu(g.id, g.output),
+                      sideMenu(`bus:${g.id}`, usualForBus(g.id)),
                       'separator',
                       { label: 'Rename…', onClick: () => void renameBus(g.id) },
                     ]}

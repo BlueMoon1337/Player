@@ -112,6 +112,8 @@ export interface EngineState {
     /** The song's reference (original) recording. */
     reference: boolean
     settings: ChannelSettings
+    /** Put on the left or right (Mixer ▸ right-click ▸ Left / Right), itself or by its bus; null as usual. */
+    side: Side | null
   }[]
   /** Spoken section cues are made for the loaded song. */
   cues: boolean
@@ -120,7 +122,7 @@ export interface EngineState {
   /** Settings ▸ MIDI Out. */
   midiOut: boolean
   /** The loaded song's buses (with their stems), in Playback's bus order; the Click bus is the click channel. */
-  groups: { id: BusId; settings: GroupSettings; members: string[]; output: Bus }[]
+  groups: { id: BusId; settings: GroupSettings; members: string[]; output: Bus; side: Side | null }[]
   masterVolume: number
   /** Channels on the current output device (2 for plain stereo). */
   outputCount: number
@@ -129,6 +131,15 @@ export interface EngineState {
   /** The song's own click stem is playing as the click (the generated one is silent). */
   audioClick: boolean
 }
+
+/** A fader put on one side: out the left or right output with Auto Pan, else panned hard there. */
+export type Side = 'L' | 'R'
+
+/**
+ * Whose side a setting is: a track by its own name (every song), the Click and the Cue by their
+ * channel ("@click", "@cues"), a bus as "bus:<id>".
+ */
+export const sideKey = (c: { group: 'click' | 'stem'; id: string; name: string }) => (c.group === 'stem' ? c.name : `@${c.id}`)
 
 const MIX_KEY = 'player.mix.v1'
 const OUTPUT_KEY = 'player.output.v1'
@@ -226,6 +237,7 @@ export class Engine {
   /** Settings ▸ Tracks and ▸ Buses: tracks routed to other buses, and the buses' outputs. */
   private trackBuses: Record<string, string> = {}
   private busOutputs: Record<string, string> = {}
+  private sides: Record<string, string> = {}
   /** A song's channels start here when they have no saved level (Fader Default Level 80%). */
   private defaultVolume = 0.75
   /** Playing from the start of a section gives a bar of count-in with the tracks fading in. */
@@ -322,6 +334,31 @@ export class Engine {
     for (const ch of this.channels.values()) this.route(ch)
     this.routePad()
     this.emit()
+  }
+
+  /** Faders put on the left or right (Settings faderSides). */
+  setSides(sides: Record<string, string>) {
+    if (sides === this.sides) return
+    this.sides = sides
+    for (const ch of this.channels.values()) this.route(ch)
+    this.emit()
+  }
+
+  private sideSetting(key: string): Side | null {
+    const v = this.sides[key]
+    return v === 'L' || v === 'R' ? v : null
+  }
+
+  /** A channel's side: its own, else its bus's (a track); null to go as usual. */
+  private sideOf(ch: Channel): Side | null {
+    if (ch.group === 'click' && ch.id !== 'click' && ch.id !== 'cues') return null
+    return this.sideSetting(sideKey(ch)) ?? (ch.group === 'stem' && ch.busGroup ? this.sideSetting(`bus:${ch.busGroup}`) : null)
+  }
+
+  /** A bus's output, with its side when Auto Pan is splitting the outputs. */
+  private groupRoute(id: BusId): Bus {
+    const side = this.sideSetting(`bus:${id}`)
+    return side && this.autoPanning ? (side === 'L' ? 'mono:0' : 'mono:1') : this.busRoute(id)
   }
 
   /** Song Specific Buses: bus levels, mutes and solos kept per song rather than for all songs. */
@@ -525,8 +562,11 @@ export class Engine {
    * cues go where the Guide bus does (left, with Auto Pan), on their own fader.
    */
   private channelOutput(ch: Channel): Bus | null {
+    if (ch.group === 'click' && ch.id !== 'click' && ch.id !== 'cues') return null
+    // Put on a side: out that side's output while Auto Pan splits them (else panned, in route()).
+    const side = this.sideOf(ch)
+    if (side && this.autoPanning) return side === 'L' ? 'mono:0' : 'mono:1'
     if (ch.id === 'cues') return this.busRoute('guide')
-    if (ch.group === 'click' && ch.id !== 'click') return null
     return this.busRoute(ch.id === 'click' ? 'click' : (ch.busGroup ?? 'aux'))
   }
 
@@ -540,6 +580,8 @@ export class Engine {
       return
     }
     const bus = this.channelOutput(ch)!
+    const side = this.sideOf(ch)
+    ch.panner.pan.value = side === 'L' ? -1 : side === 'R' ? 1 : 0
     if (parseBus(bus).kind === 'mono') ch.gain.connect(this.output(bus).input)
     else ch.gain.connect(ch.panner).connect(this.output(bus).input)
   }
@@ -1480,7 +1522,16 @@ export class Engine {
       const c = this.channels.get(id)!
       if (!c.busGroup || c.busGroup === 'click') continue
       let g = out.find((x) => x.id === c.busGroup)
-      if (!g) out.push((g = { id: c.busGroup, settings: this.groups.get(c.busGroup)!, members: [], output: this.busRoute(c.busGroup) }))
+      if (!g)
+        out.push(
+          (g = {
+            id: c.busGroup,
+            settings: this.groups.get(c.busGroup)!,
+            members: [],
+            output: this.groupRoute(c.busGroup),
+            side: this.sideSetting(`bus:${c.busGroup}`),
+          }),
+        )
       g.members.push(c.id)
     }
     const rank = (id: BusId) => BUSES.findIndex((b) => b.id === id)
@@ -1505,6 +1556,7 @@ export class Engine {
           group: c.group,
           busGroup: c.busGroup,
           output: this.channelOutput(c),
+          side: this.sideOf(c),
           reference: c.group === 'stem' && isReferenceName(c.name),
           settings: c.settings,
         }

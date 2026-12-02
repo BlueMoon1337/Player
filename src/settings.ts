@@ -48,6 +48,11 @@ export interface Settings {
    * routing still goes by the track's own name.
    */
   trackNames: Record<string, string>
+  /**
+   * Faders put on the left or right ('L' / 'R'; right-click ▸ Left / Right), by the same keys as
+   * trackNames, and buses as "bus:<id>". With Auto Pan it's the output; without, the pan.
+   */
+  faderSides: Record<string, string>
   /** Random Countdown and Outro boxes at the ends of the song list, which play them in Lumen (desktop). */
   lumenBoxes: boolean
 }
@@ -71,6 +76,7 @@ const DEFAULTS: Settings = {
   busOutputs: {},
   busNames: {},
   trackNames: {},
+  faderSides: {},
 }
 
 const KEY = 'player.prefs.v1'
