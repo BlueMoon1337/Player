@@ -180,6 +180,10 @@ function saveWindowState() {
 }
 
 function createWindow() {
+  // A new window (on a Mac, reopened from the Dock after its last one closed) has its own edits to
+  // save when it closes, and its own playback to ask about.
+  flushed = false
+  quitConfirmed = false
   const state = loadWindowState()
   win = new BrowserWindow({
     width: 1400,
