@@ -6,9 +6,11 @@ import { parseSongName } from '../import/multitracks'
 import { type CreatedSong, type DesktopAPI, type SongRecord, mediaUrl } from './types'
 
 export function recordFromSong(song: Song): SongRecord {
-  const stems = song.stems.length
-    ? song.stems.filter((s) => s.file).map((s) => ({ id: s.id, name: s.name, file: s.file! }))
-    : (song.stemFiles ?? [])
+  // The song's saved stems, all of them: one that couldn't be loaded this time (not enough memory,
+  // or not yet downloaded from iCloud) is still the song's, and loads when it's chosen again.
+  const stems = song.stemFiles?.length
+    ? song.stemFiles
+    : song.stems.filter((s) => s.file).map((s) => ({ id: s.id, name: s.name, file: s.file! }))
   // A cover saved in the song folder is referenced by its file name.
   const prefix = mediaUrl(song.id, '')
   const artwork = song.artwork.startsWith(prefix) ? decodeURIComponent(song.artwork.slice(prefix.length)) : undefined
