@@ -3664,3 +3664,31 @@ button.smap-btn:hover {
 .strip-bus.none {
   visibility: hidden;
 }
+
+/* The window failed to draw: what happened, and a way to stop and reload. */
+.crash {
+  max-width: 560px;
+  margin: 12vh auto 0;
+  padding: 24px;
+  color: var(--text);
+  font-size: 14px;
+}
+.crash h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+.crash p {
+  color: var(--muted);
+}
+.crash pre {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.06);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.crash-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

@@ -63,7 +63,7 @@ import { readZipPad, readZipSong } from './import/webZip'
 import { checkForUpdates, dismissResult, startUpdateChecks, useUpdates } from './platform/updates'
 
 // One audio graph for the lifetime of the page.
-const engine = new Engine()
+export const engine = new Engine()
 const pad = new PadPlayer(engine.ctx)
 pad.connectTo(engine.padInput)
 
