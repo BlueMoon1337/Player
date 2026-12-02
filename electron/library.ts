@@ -47,8 +47,14 @@ export function safeFileName(name: string): string {
 
 async function writeJsonAtomic(file: string, data: unknown) {
   const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`
-  await fs.writeFile(tmp, JSON.stringify(data, null, 2))
-  await fs.rename(tmp, file)
+  try {
+    await fs.writeFile(tmp, JSON.stringify(data, null, 2))
+    await fs.rename(tmp, file)
+  } catch (e) {
+    // A disk that's full or gone: no half-written copy left beside the file.
+    await fs.rm(tmp, { force: true }).catch(() => {})
+    throw e
+  }
 }
 
 /** A section's fade-out length, if it's a sensible one (seconds). */
@@ -226,13 +232,49 @@ export class Library {
         // Unfinished import or hand-edited file: skip rather than refuse to start.
       }
     }
+    // The setlists. None on the first run; a file that can't be read (in iCloud and not coming
+    // down, or saved by a newer Player) is reported, and the setlists aren't saved over it.
     let state: LibraryState | null = null
+    let stateError: string | undefined
+    let setAside = false
+    const file = path.join(this.root, 'library.json')
     try {
-      state = parseLibraryFile(JSON.parse(await fs.readFile(path.join(this.root, 'library.json'), 'utf8')))
-    } catch {
-      /* first run */
+      const text = await this.readText(file)
+      if (text !== null) {
+        let raw: { version?: unknown } | null = null
+        try {
+          raw = JSON.parse(text)
+        } catch {
+          /* not JSON: below */
+        }
+        if (typeof raw?.version === 'number' && raw.version > 2) stateError = 'It was saved by a newer version of Player'
+        else if (!(state = parseLibraryFile(raw)) && text.trim()) {
+          // Not setlists (edited by hand?): kept aside, as the next save replaces it.
+          await fs.copyFile(file, `${file}.unreadable`).catch(() => {})
+          setAside = true
+        }
+      }
+    } catch (e) {
+      stateError = (e as Error).message
     }
-    return { root: this.root, songs, state }
+    return { root: this.root, songs, state, ...(stateError ? { stateError } : {}), ...(setAside ? { stateSetAside: true } : {}) }
+  }
+
+  /** A file's text, read patiently (iCloud may still be bringing it down); null if there's none. */
+  private async readText(file: string): Promise<string | null> {
+    let fh: Awaited<ReturnType<typeof fs.open>>
+    try {
+      fh = await fs.open(file, 'r')
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw e
+    }
+    try {
+      const buf = Buffer.alloc((await fh.stat()).size)
+      return buf.subarray(0, await readPatiently(fh, buf, 0, file)).toString('utf8')
+    } finally {
+      await fh.close()
+    }
   }
 
   async saveSong(rec: SongRecord) {
@@ -265,27 +307,22 @@ export class Library {
    */
   async loadSectionTimes(): Promise<unknown> {
     const file = this.sectionTimesFile
-    let fh: Awaited<ReturnType<typeof fs.open>>
+    const text = await this.readText(file)
+    if (text === null) return null
+    let data: { version?: unknown; entries?: unknown } | null = null
     try {
-      fh = await fs.open(file, 'r')
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null
-      throw e
-    }
-    let text: string
-    try {
-      const buf = Buffer.alloc((await fh.stat()).size)
-      text = buf.subarray(0, await readPatiently(fh, buf, 0, file)).toString('utf8')
-    } finally {
-      await fh.close()
-    }
-    try {
-      return JSON.parse(text)
+      data = JSON.parse(text)
     } catch {
-      // Not JSON (edited by hand?): kept aside, as the next save replaces it.
-      await fs.copyFile(file, `${file}.unreadable`).catch(() => {})
+      /* not JSON: below */
+    }
+    // Saved by a newer Player: left as it is rather than replaced with what this one understands.
+    if (typeof data?.version === 'number' && data.version > 1) throw new Error('It was saved by a newer version of Player')
+    if (data?.version !== 1 || !Array.isArray(data.entries)) {
+      // Not section times (edited by hand?): kept aside, as the next save replaces it.
+      if (text.trim()) await fs.copyFile(file, `${file}.unreadable`).catch(() => {})
       return null
     }
+    return data
   }
 
   async saveSectionTimes(data: unknown) {

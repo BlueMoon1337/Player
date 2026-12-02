@@ -78,9 +78,12 @@ let savePending = false
 /** The save under way, so the next one waits for it: an earlier save can't land after a later one. */
 let saving: Promise<void> = Promise.resolve()
 
+/** library.json couldn't be read at startup: it's left as it is, not replaced with these setlists. */
+let stateUnreadable = false
+
 function saveNow(): Promise<void> {
   window.clearTimeout(saveTimer)
-  if (!savePending) return saving
+  if (!savePending || stateUnreadable) return saving
   savePending = false
   if (desktop) {
     const state = persisted()
@@ -125,6 +128,14 @@ export async function loadLibrary(): Promise<void> {
     root = data.root
     saved = data.state
     songs = data.songs.map(songFromRecord)
+    if (data.stateError) {
+      stateUnreadable = true
+      saveError?.(
+        `Couldn’t read the setlists (library.json): ${data.stateError}. Setlist changes now won’t be saved, so the file is left as it is.`,
+      )
+    } else if (data.stateSetAside) {
+      saveError?.('The setlists file (library.json) couldn’t be read, so the setlists start again. The old file is kept beside it as library.json.unreadable.')
+    }
   } else {
     try {
       saved = JSON.parse(localStorage.getItem(WEB_KEY) || 'null')

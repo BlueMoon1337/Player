@@ -80,6 +80,10 @@ export interface LibraryData {
   songs: SongRecord[]
   /** Null until the first save. */
   state: LibraryState | null
+  /** library.json is there but couldn't be read: the setlists aren't saved over it. */
+  stateError?: string
+  /** library.json wasn't setlists (not JSON): kept as library.json.unreadable, and new ones started. */
+  stateSetAside?: boolean
 }
 
 export interface CreatedSong {
