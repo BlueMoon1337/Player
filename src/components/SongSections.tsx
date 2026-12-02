@@ -11,7 +11,7 @@ import { formatStart, parseStart } from '../library/timeText'
 import { promptDialog, showContextMenu } from './Ask'
 import { sectionColorItems } from './sectionColorMenu'
 import { type SectionScope, ScopeBar } from './Timeline'
-import { type MenuEntry } from './Ask'
+import { type MenuEntry, type MenuItem } from './Ask'
 import {
   type SavedSection,
   copyText,
@@ -24,6 +24,7 @@ import {
   savedTimesFor,
   sectionsForSong,
   sectionsToText,
+  timesToOffer,
   useSectionTimes,
 } from '../library/sectionTimes'
 import { hasSections } from '../library/store'
@@ -154,7 +155,7 @@ export function SongSections({
   }, [clipNote])
 
   // A song with no sections of its own, with times saved for it (or another song by its title).
-  const suggested = hasSections(song) ? undefined : (savedTimesFor(song.id) ?? matchesFor(song)[0])
+  const suggested = hasSections(song) ? undefined : timesToOffer(song)
 
   const saveTimes = (done: string) => {
     recordSectionTimes(song, song.sections)
@@ -205,10 +206,12 @@ export function SongSections({
     const own = savedTimesFor(song.id)
     const matches = matchesFor(song)
     const top = [...(own ? [own] : []), ...matches]
-    const others = saved.filter((x) => !top.includes(x)).slice(0, 40)
+    const rest = saved.filter((x) => !top.includes(x))
+    const others: MenuItem[] = rest.slice(0, 40).map(savedItem)
+    if (rest.length > 40) others.push({ label: `${rest.length - 40} more: copy them from Library ▸ Section Times`, disabled: true })
     const items: MenuEntry[] = [{ label: 'From Clipboard', onClick: () => void pasteFromClipboard() }]
     if (top.length) items.push('separator', ...top.map(savedItem))
-    if (others.length) items.push('separator', { label: top.length ? 'Other Saved Songs' : 'Saved Songs', submenu: others.map(savedItem) })
+    if (others.length) items.push('separator', { label: top.length ? 'Other Saved Songs' : 'Saved Songs', submenu: others })
     if (!saved.length) items.push('separator', { label: 'No saved section times yet', disabled: true })
     const r = e.currentTarget.getBoundingClientRect()
     showContextMenu({ clientX: r.left, clientY: r.bottom + 4, preventDefault() {} }, items)
@@ -349,7 +352,7 @@ export function SongSections({
               Use Saved Times{suggested.songId === song.id ? '' : ` from “${suggested.title}”`}
             </button>
           </span>
-        ) : differsFromSaved(song) ? (
+        ) : hasSections(song) && differsFromSaved(song) ? (
           <span className="sec-clip-note">
             <span className="muted">Different from the saved section times</span>{' '}
             <button className="small" title="Save these sections in Library ▸ Section Times, replacing the saved ones" onClick={() => saveTimes('Updated the saved section times')}>

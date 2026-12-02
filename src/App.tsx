@@ -41,7 +41,7 @@ import {
 } from './library/store'
 import {
   loadSectionTimes,
-  matchesFor,
+  timesToOffer,
   onSectionTimesError,
   differsFromSaved,
   flushSectionTimes,
@@ -685,10 +685,7 @@ export default function App() {
   useEffect(() => {
     const target = currentId ? lib.songs[currentId] : undefined
     if (!target || hasSections(target) || offeredTimes.current.has(target.id)) return
-    // Its own saved times, else the closest in length of another song's with its title; times that
-    // all start past its end (a much shorter version) aren't offered.
-    const own = savedTimesFor(target.id)
-    const match = [...(own ? [own] : []), ...matchesFor(target)].find((m) => sectionsForSong(target, m.sections).sections.length)
+    const match = timesToOffer(target)
     if (!match) return
     offeredTimes.current.add(target.id)
     const from = match.songId === target.id ? '' : ` from “${match.title}”${match.artist ? ` (${match.artist})` : ''}`

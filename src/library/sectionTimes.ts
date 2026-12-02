@@ -235,6 +235,15 @@ export function matchesFor(song: Song): SectionTimesEntry[] {
     .sort((a, b) => Math.abs(a.duration - song.duration) - Math.abs(b.duration - song.duration))
 }
 
+/**
+ * The saved times to offer a song with no sections: its own, else the closest in length of another
+ * song's with its title. Times that all start past its end (a much shorter version) are passed over.
+ */
+export function timesToOffer(song: Song): SectionTimesEntry | undefined {
+  const own = savedTimesFor(song.id)
+  return [...(own ? [own] : []), ...matchesFor(song)].find((m) => sectionsForSong(song, m.sections).sections.length)
+}
+
 // ---------------------------------------------------------------- copy and paste
 
 /** One line per section: "00:12:345 Verse 1". */
