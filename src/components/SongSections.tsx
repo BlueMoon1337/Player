@@ -2,7 +2,7 @@
  * Song Settings ▸ Sections, laid out like MultiTracks.com's section editor: each section's name
  * from a list and the time it starts (minutes:seconds:milliseconds), with ✕ to delete it.
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Engine } from '../audio/engine'
 import { FADE_DEFAULT, FADE_MAX, FADE_MIN, fadeOut, hasCuts, heardLength, playedLength, toHeard, toSong } from '../audio/arrangement'
 import { nearestBar } from '../audio/grid'
@@ -15,7 +15,9 @@ import { type MenuEntry } from './Ask'
 import {
   type SavedSection,
   copyText,
+  differsFromSaved,
   matchesFor,
+  recordSectionTimes,
   parseSectionsText,
   pasteText,
   savedSections,
@@ -144,9 +146,20 @@ export function SongSections({
   const saved = useSectionTimes()
   /** What Copy / Paste Times last did, shown by the buttons. */
   const [clipNote, setClipNote] = useState<{ text: string; bad?: boolean } | null>(null)
+  // It gives way after a few seconds, to what the saved times say.
+  useEffect(() => {
+    if (!clipNote) return
+    const t = window.setTimeout(() => setClipNote(null), 6000)
+    return () => window.clearTimeout(t)
+  }, [clipNote])
 
   // A song with no sections of its own, with times saved for it (or another song by its title).
   const suggested = hasOwnSections(song) ? undefined : (savedTimesFor(song.id) ?? matchesFor(song)[0])
+
+  const saveTimes = (done: string) => {
+    recordSectionTimes(song, song.sections)
+    setClipNote({ text: done })
+  }
 
   const copyTimes = async () => {
     try {
@@ -334,6 +347,21 @@ export function SongSections({
           <span className="sec-clip-note">
             <button className="small primary" title={`${suggested.sections.length} sections, saved ${new Date(suggested.saved).toLocaleDateString()}`} onClick={() => applyTimes(suggested.sections, `from “${suggested.title}”`)}>
               Use Saved Times{suggested.songId === song.id ? '' : ` from “${suggested.title}”`}
+            </button>
+          </span>
+        ) : differsFromSaved(song) ? (
+          <span className="sec-clip-note">
+            <span className="muted">Different from the saved section times</span>{' '}
+            <button className="small" title="Save these sections in Library ▸ Section Times, replacing the saved ones" onClick={() => saveTimes('Updated the saved section times')}>
+              Update Section Times
+            </button>
+          </span>
+        ) : savedTimesFor(song.id) ? (
+          <span className="muted sec-clip-note">Saved in Library ▸ Section Times</span>
+        ) : hasOwnSections(song) ? (
+          <span className="sec-clip-note">
+            <button className="small" title="Keep these section times in Library ▸ Section Times, for future reference" onClick={() => saveTimes('Saved in Library ▸ Section Times')}>
+              Add to Section Times
             </button>
           </span>
         ) : (

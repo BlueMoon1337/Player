@@ -3505,3 +3505,83 @@ button.smap-btn:hover {
 .sec-clip-note.bad {
   color: var(--mute);
 }
+
+/* Library ▸ Section Times. */
+.lp-times-intro {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #3f3f44;
+  color: #a1a1aa;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.lp-times-intro button {
+  flex: none;
+}
+.lp-times-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 16px;
+  color: #a1a1aa;
+  font-size: 13px;
+}
+.lp-add-row:hover {
+  background: none;
+}
+.lp-add-row button {
+  flex: none;
+}
+.lp-cover-small {
+  width: 96px;
+  height: 96px;
+}
+.lp-facts-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.lp-times {
+  width: 100%;
+  margin: 4px 0;
+  text-align: left;
+}
+.lp-time {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px;
+  font-size: 15px;
+}
+.lp-time + .lp-time {
+  border-top: 1px solid #3f3f44;
+}
+.lp-time-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.lp-time-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lp-time-at {
+  color: #a1a1aa;
+  font-variant-numeric: tabular-nums;
+}
+.lp-time-actions,
+.lp-song-times {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.lp-time-actions .danger {
+  color: var(--mute);
+}

@@ -42,6 +42,7 @@ import {
   loadSectionTimes,
   matchesFor,
   onSectionTimesError,
+  differsFromSaved,
   recordSectionTimes,
   savedTimesFor,
   sectionsForSong,
@@ -213,7 +214,12 @@ export default function App() {
   const endScope = () => {
     setScopeChoice(null)
     unmarked.current.clear()
+    autoTimes.current.clear()
   }
+  /** Songs whose Section Times entry was made by their first sections, this edit: kept up to date as more are added. */
+  const autoTimes = useRef(new Set<string>())
+  /** Songs whose sections differ from their saved times, already asked about (until they're saved or match again). */
+  const askedTimes = useRef(new Set<string>())
   const setEditing = (on: boolean) => {
     setEditingState(on)
     if (!on) endScope()
@@ -1018,10 +1024,30 @@ export default function App() {
         }
         setVersion((v) => v + 1)
         songChanged()
-        // A song that came without sections: the ones it's given are kept in Section Times, for
-        // when it (or another version of it) is imported again. Going back to none keeps them.
-        if ((unmarked.current.has(changed.id) || savedTimesFor(changed.id)) && hasOwnSections({ ...changed, librarySections: undefined })) {
-          recordSectionTimes(changed, changed.sections)
+        // A song that came without sections: the ones it's first given are kept in Section Times,
+        // for when it (or another version of it) is imported again. After that, a change to a
+        // saved song's sections asks whether to update its saved times. Going back to none keeps them.
+        if (hasOwnSections({ ...changed, librarySections: undefined })) {
+          const id = changed.id
+          if (unmarked.current.has(id) && (!savedTimesFor(id) || autoTimes.current.has(id))) {
+            recordSectionTimes(changed, changed.sections)
+            autoTimes.current.add(id)
+          } else if (!differsFromSaved(changed)) {
+            askedTimes.current.delete(id)
+          } else if (!askedTimes.current.has(id)) {
+            askedTimes.current.add(id)
+            setNotice({
+              kind: 'info',
+              text: `“${changed.title}” now has different sections from its saved section times.`,
+              action: {
+                label: 'Update Section Times',
+                run: () => {
+                  recordSectionTimes(changed, changed.sections)
+                  askedTimes.current.delete(id)
+                },
+              },
+            })
+          }
         }
         if (!desktop || changed.source !== 'library') return
         const pending = saveTimers.current.get(changed.id)

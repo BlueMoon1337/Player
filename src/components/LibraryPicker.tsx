@@ -1,6 +1,17 @@
 import { useMemo, useState } from 'react'
 import { type Song, formatTime, sectionAbbrev, colorOf } from '../audio/types'
-import { SONG_DRAG, librarySongs, useLibrary } from '../library/store'
+import { SONG_DRAG, hasOwnSections, librarySongs, useLibrary } from '../library/store'
+import {
+  type SectionTimesEntry,
+  copyText,
+  differsFromSaved,
+  forgetSectionTimes,
+  recordSectionTimes,
+  sectionsToText,
+  useSectionTimes,
+} from '../library/sectionTimes'
+import { formatStart } from '../library/timeText'
+import { confirmDialog } from './Ask'
 import { Popover } from './Popover'
 import { coverFallback } from '../audio/synth'
 
@@ -21,6 +32,10 @@ type Page =
   | { kind: 'albums' }
   | { kind: 'artists' }
   | { kind: 'song'; id: string }
+  /** Section Times: the saved list, adding library songs to it, and one song's saved times. */
+  | { kind: 'times' }
+  | { kind: 'times-add' }
+  | { kind: 'time'; id: string }
 
 const UNKNOWN_ARTIST = 'Unknown Artist'
 const UNKNOWN_ALBUM = 'Unknown Album'
@@ -89,11 +104,20 @@ function Lettered<T>({ items, name, row }: { items: T[]; name: (t: T) => string;
  */
 export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, onClose }: Props) {
   const lib = useLibrary()
+  const saved = useSectionTimes()
+  /** What a Section Times button last did ("Copied", "Added 3 songs"). */
+  const [timesNote, setTimesNote] = useState<string | null>(null)
   const [pages, setPages] = useState<Page[]>([{ kind: 'home' }])
   const [query, setQuery] = useState<string | null>(null)
   const page = pages[pages.length - 1]
-  const go = (p: Page) => setPages((ps) => [...ps, p])
-  const back = () => setPages((ps) => (ps.length > 1 ? ps.slice(0, -1) : ps))
+  const go = (p: Page) => {
+    setTimesNote(null)
+    setPages((ps) => [...ps, p])
+  }
+  const back = () => {
+    setTimesNote(null)
+    setPages((ps) => (ps.length > 1 ? ps.slice(0, -1) : ps))
+  }
 
   const songs = useMemo(() => librarySongs(lib).sort((a, b) => collator.compare(a.title, b.title)), [lib])
   const albums = useMemo(() => groupBy(songs, albumOf), [songs])
@@ -149,6 +173,34 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
     )
   }
 
+  const savedFor = (id: string) => saved.find((e) => e.songId === id)
+
+  /** A saved entry: its song's cover when the song is still in the library. */
+  const timesRow = (e: SectionTimesEntry) => {
+    const s = lib.songs[e.songId]
+    return (
+      <button key={e.songId} className="lp-row lp-song" onClick={() => go({ kind: 'time', id: e.songId })}>
+        <img src={s?.artwork ?? ''} alt="" draggable={false} onError={coverFallback(e.title)} />
+        <span className="lp-text">
+          <span className="lp-name">{e.title}</span>
+          <span className="lp-sub">
+            {[e.artist, `${e.sections.length} section${e.sections.length === 1 ? '' : 's'}`, formatTime(e.duration)].filter(Boolean).join(' · ')}
+            {!s && ' · not in the library'}
+            {s && differsFromSaved(s) && ' · song changed'}
+          </span>
+        </span>
+        <Chevron />
+      </button>
+    )
+  }
+
+  /** Library songs that can be added: they have sections of their own, and none saved yet. */
+  const addable = songs.filter((s) => !savedFor(s.id))
+  const addSongs = (list: Song[]) => {
+    for (const s of list) recordSectionTimes(s)
+    setTimesNote(`Added ${list.length === 1 ? `“${list[0].title}”` : `${list.length} songs`} to Section Times`)
+  }
+
   let title = 'Library'
   let body: JSX.Element
   const q = query?.trim().toLowerCase()
@@ -165,6 +217,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
               ['Songs', { kind: 'songs', title: 'Songs' }, songs.length],
               ['Albums', { kind: 'albums' }, albums.length],
               ['Artists', { kind: 'artists' }, artists.length],
+              ['Section Times', { kind: 'times' }, saved.length],
             ] as const
           ).map(([label, to, count]) => (
             <button key={label} className="lp-row" onClick={() => go(to)}>
@@ -209,6 +262,145 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
   } else if (page.kind === 'artists') {
     title = 'Artists'
     body = <Lettered items={artists} name={(g) => g.name} row={(g) => groupRow(g, 'artist')} />
+  } else if (page.kind === 'times') {
+    title = 'Section Times'
+    const list = [...saved].sort((a, b) => collator.compare(a.title, b.title))
+    body = (
+      <>
+        <div className="lp-times-intro">
+          <span>
+            The section times of songs that came without an Ableton set, and any you add, kept for future reference: they stay when a song is
+            deleted, and a song imported again by the same title can use them.
+          </span>
+          <button className="small" onClick={() => go({ kind: 'times-add' })}>
+            + Add Songs…
+          </button>
+        </div>
+        {timesNote && <div className="lp-times-note" role="status">{timesNote}</div>}
+        {list.length ? (
+          <Lettered items={list} name={(e) => e.title} row={timesRow} />
+        ) : (
+          <div className="lp-empty">No section times saved yet. Sections you add to a song with none are saved here, or add songs from the library.</div>
+        )}
+      </>
+    )
+  } else if (page.kind === 'times-add') {
+    title = 'Add to Section Times'
+    const withTimes = addable.filter(hasOwnSections)
+    body = (
+      <>
+        <div className="lp-times-intro">
+          <span>
+            {withTimes.length
+              ? `${withTimes.length} song${withTimes.length === 1 ? '' : 's'} in the library with sections of ${withTimes.length === 1 ? 'its' : 'their'} own aren't saved yet.`
+              : addable.length
+                ? 'The songs not saved yet have no sections of their own (just “Song”).'
+                : 'Every song in the library is saved.'}
+          </span>
+          {withTimes.length > 1 && (
+            <button className="small" onClick={() => addSongs(withTimes)}>
+              Add All {withTimes.length}
+            </button>
+          )}
+        </div>
+        {timesNote && <div className="lp-times-note" role="status">{timesNote}</div>}
+        <Lettered
+          items={addable}
+          name={(s) => s.title}
+          row={(s) => {
+            const ok = hasOwnSections(s)
+            return (
+              <div className="lp-row lp-song lp-add-row">
+                <img src={s.artwork} alt="" draggable={false} onError={coverFallback(s.title)} />
+                <span className="lp-text">
+                  <span className="lp-name">{s.title}</span>
+                  <span className="lp-sub">
+                    {ok ? `${[s.artist, `${s.sections.length} sections`].filter(Boolean).join(' · ')}` : 'No sections of its own yet'}
+                  </span>
+                </span>
+                <button className="small" disabled={!ok} title={ok ? `Save the section times of “${s.title}”` : 'Give it sections first (Song Settings ▸ Sections)'} onClick={() => addSongs([s])}>
+                  Add
+                </button>
+              </div>
+            )
+          }}
+        />
+      </>
+    )
+  } else if (page.kind === 'time') {
+    const e = savedFor(page.id)
+    const s = lib.songs[page.id]
+    title = e?.title ?? 'Section Times'
+    body = e ? (
+      <div className="lp-detail">
+        {s && <img className="lp-cover lp-cover-small" src={s.artwork} alt="" draggable={false} onError={coverFallback(s.title)} />}
+        <div className="lp-detail-title">{e.title}</div>
+        <div className="lp-sub">
+          {[e.artist, s ? null : 'Not in the library', `saved ${new Date(e.saved).toLocaleDateString()}`].filter(Boolean).join(' · ')}
+        </div>
+        <div className="lp-facts lp-facts-3">
+          <span>
+            <b>{e.sections.length}</b>Sections
+          </span>
+          <span>
+            <b>{e.bpm ? Math.round(e.bpm * 10) / 10 : '—'}</b>BPM
+          </span>
+          <span>
+            <b>{formatTime(e.duration)}</b>Length
+          </span>
+        </div>
+        <div className="lp-times" role="list" aria-label="Saved section times">
+          {e.sections.map((x, i) => (
+            <div key={i} className="lp-time" role="listitem">
+              <span className="lp-time-dot" style={{ background: colorOf(x) }} />
+              <span className="lp-time-name">{x.name}</span>
+              <span className="lp-time-at">{formatStart(x.start)}</span>
+            </div>
+          ))}
+        </div>
+        {s && differsFromSaved(s) && (
+          <div className="lp-times-note">
+            “{s.title}” has different sections now ({s.sections.length}).
+            <button className="small" onClick={() => (recordSectionTimes(s), setTimesNote('Saved the song’s current sections'))}>
+              Update from Song
+            </button>
+          </div>
+        )}
+        {timesNote && <div className="lp-times-note" role="status">{timesNote}</div>}
+        <div className="lp-time-actions">
+          <button
+            className="small"
+            onClick={() =>
+              void copyText(sectionsToText(e.sections)).then(
+                () => setTimesNote(`Copied ${e.sections.length} section times: paste them in Song Settings ▸ Sections`),
+                (err: Error) => setTimesNote(`Couldn't copy: ${err.message}`),
+              )
+            }
+          >
+            Copy Times
+          </button>
+          <button
+            className="small danger"
+            onClick={async () => {
+              const ok = await confirmDialog({
+                title: `Remove “${e.title}” from Section Times?`,
+                message: s ? 'The song keeps its sections; only the saved copy goes.' : 'The song isn’t in the library any more, so these times will be gone.',
+                confirmLabel: 'Remove',
+                danger: true,
+              })
+              if (!ok) return
+              forgetSectionTimes(e.songId)
+              back()
+              setTimesNote(`Removed “${e.title}”`)
+            }}
+          >
+            Remove
+          </button>
+        </div>
+      </div>
+    ) : (
+      <div className="lp-empty">These section times were removed.</div>
+    )
   } else {
     const s = lib.songs[page.id]
     title = s?.title ?? 'Song'
@@ -243,6 +435,17 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
             ))}
           </div>
         )}
+        <div className="lp-song-times">
+          {savedFor(s.id) ? (
+            <button className="small" onClick={() => go({ kind: 'time', id: s.id })}>
+              Section Times: saved{differsFromSaved(s) ? ' (changed since)' : ''} ›
+            </button>
+          ) : hasOwnSections(s) ? (
+            <button className="small" onClick={() => addSongs([s])}>
+              Add to Section Times
+            </button>
+          ) : null}
+        </div>
         <button className="lp-add" onClick={() => onAdd(s.id)}>
           Add to “{setlistName}”
         </button>

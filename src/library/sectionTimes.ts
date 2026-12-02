@@ -137,7 +137,7 @@ export function savedSections(sections: Section[]): SavedSection[] {
 }
 
 /** Saves (or updates) a song's section times. */
-export function recordSectionTimes(song: Song, sections: Section[] = song.librarySections ?? song.sections) {
+export function recordSectionTimes(song: Song, sections: Section[] = song.sections) {
   const entry: SectionTimesEntry = {
     songId: song.id,
     title: song.title,
@@ -152,6 +152,12 @@ export function recordSectionTimes(song: Song, sections: Section[] = song.librar
   entries = [entry, ...entries.filter((e) => e.songId !== song.id)]
   emit()
   save()
+}
+
+/** Whether a song's sections are other than the times saved for it (none saved: false). */
+export function differsFromSaved(song: Song, sections: Section[] = song.sections): boolean {
+  const entry = savedTimesFor(song.id)
+  return !!entry && JSON.stringify(savedSections(sections)) !== JSON.stringify(entry.sections)
 }
 
 export function forgetSectionTimes(songId: string) {
