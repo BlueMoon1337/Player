@@ -113,6 +113,8 @@ export function cleanEntries(raw: unknown): SectionTimesEntry[] {
   const out: SectionTimesEntry[] = []
   for (const e of list as Record<string, unknown>[]) {
     if (!e || typeof e.songId !== 'string' || typeof e.title !== 'string' || !Array.isArray(e.sections)) continue
+    // One entry a song (a hand-edited file could have two): the first, the most recent, is kept.
+    if (out.some((x) => x.songId === e.songId)) continue
     const sections = cleanSections(e.sections)
     if (!sections.length) continue
     out.push({
@@ -240,6 +242,8 @@ export function sectionsToText(sections: SavedSection[]): string {
  * Reads a pasted list of section times, a line each, time first or last: "00:12:345 Verse 1",
  * "0:12.3 - Verse 1", "Verse 1: 0:12", "1. Chorus 1:05". Lines without a time are skipped.
  */
+const CLOCK = /(?<![\d:.])(\d{1,3}:\d{1,2}(?:[:.]\d{1,3})?)(?![\d:])/g
+
 export function parseSectionsText(text: string): SavedSection[] {
   const time = String.raw`(\d{1,3}:\d{1,2}(?:[:.]\d{1,3})?|\d+(?:\.\d+)?s?)`
   const before = new RegExp(String.raw`^${time}\s*(?:[-–—:|\t]\s*|\s+)(.+)$`)
@@ -251,9 +255,22 @@ export function parseSectionsText(text: string): SavedSection[] {
     // Bullets and list numbers ("-", "•", "3.", "3)") aren't part of it.
     const line = raw.replace(/^\s*(?:[-*•]|\d{1,2}[.)](?=\s))\s*/, '').trim()
     if (!line) continue
-    let m = before.exec(line)
     let t: number | null = null
     let name = ''
+    // A clock time ("0:12", "01:02:345") anywhere in the line is the start, whatever numbers are
+    // around it: "1 Intro 0:00" is a numbered list, and "0:45 - 1:10 Chorus" a range from 0:45.
+    const clock = [...line.matchAll(CLOCK)]
+    if (clock.length) {
+      t = parseStart(clock[0][1])
+      name = line
+        .replace(CLOCK, ' ')
+        .replace(/^\s*\d{1,2}[.)]?\s+(?=\S)/, '')
+        .replace(/^[\s:–—|@\t-]+|[\s:–—|@\t-]+$/g, '')
+        .replace(/\s+/g, ' ')
+      if (t !== null && name) out.push({ name: name.slice(0, 60), start: t })
+      continue
+    }
+    let m = before.exec(line)
     if (m) {
       t = parseStart(m[1].replace(/s$/, ''))
       name = m[2]

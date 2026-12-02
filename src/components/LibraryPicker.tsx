@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { type Song, formatTime, sectionAbbrev, colorOf } from '../audio/types'
-import { SONG_DRAG, hasOwnSections, librarySongs, useLibrary } from '../library/store'
+import { SONG_DRAG, hasSections, librarySongs, useLibrary } from '../library/store'
 import {
   type SectionTimesEntry,
   copyText,
@@ -112,6 +112,8 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
   const page = pages[pages.length - 1]
   const go = (p: Page) => {
     setTimesNote(null)
+    // A search result opens its page (the search would otherwise stay in front of it).
+    setQuery(null)
     setPages((ps) => [...ps, p])
   }
   const back = () => {
@@ -204,7 +206,14 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
   let title = 'Library'
   let body: JSX.Element
   const q = query?.trim().toLowerCase()
-  if (q) {
+  const onTimes = page.kind === 'times' || page.kind === 'times-add' || page.kind === 'time'
+  if (q && onTimes) {
+    title = 'Search'
+    const found = [...saved]
+      .filter((e) => [e.title, e.artist].some((t) => t.toLowerCase().includes(q)))
+      .sort((a, b) => collator.compare(a.title, b.title))
+    body = found.length ? <>{found.map(timesRow)}</> : <div className="lp-empty">No saved section times match “{query}”.</div>
+  } else if (q) {
     title = 'Search'
     const found = songs.filter((s) => [s.title, s.artist, s.album].some((t) => t?.toLowerCase().includes(q)))
     body = found.length ? <>{found.map((s) => songRow(s))}</> : <div className="lp-empty">No songs match “{query}”.</div>
@@ -286,7 +295,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
     )
   } else if (page.kind === 'times-add') {
     title = 'Add to Section Times'
-    const withTimes = addable.filter(hasOwnSections)
+    const withTimes = addable.filter(hasSections)
     body = (
       <>
         <div className="lp-times-intro">
@@ -308,7 +317,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
           items={addable}
           name={(s) => s.title}
           row={(s) => {
-            const ok = hasOwnSections(s)
+            const ok = hasSections(s)
             return (
               <div className="lp-row lp-song lp-add-row">
                 <img src={s.artwork} alt="" draggable={false} onError={coverFallback(s.title)} />
@@ -440,7 +449,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
             <button className="small" onClick={() => go({ kind: 'time', id: s.id })}>
               Section Times: saved{differsFromSaved(s) ? ' (changed since)' : ''} ›
             </button>
-          ) : hasOwnSections(s) ? (
+          ) : hasSections(s) ? (
             <button className="small" onClick={() => addSongs([s])}>
               Add to Section Times
             </button>
@@ -505,7 +514,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
           autoFocus
           className="lp-search"
           type="search"
-          placeholder="Songs, artists and albums"
+          placeholder={onTimes ? 'Saved section times: titles and artists' : 'Songs, artists and albums'}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />

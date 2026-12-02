@@ -221,8 +221,11 @@ export default function App() {
   }
   /** Songs whose Section Times entry was made by their first sections, this edit: kept up to date as more are added. */
   const autoTimes = useRef(new Set<string>())
-  /** Songs whose sections differ from their saved times, already asked about (until they're saved or match again). */
-  const askedTimes = useRef(new Set<string>())
+  /**
+   * Songs whose sections differ from their saved times, already asked about: by when those times
+   * were saved, so that once they're updated (anywhere) the next difference asks again.
+   */
+  const askedTimes = useRef(new Map<string, number>())
   const setEditing = (on: boolean) => {
     setEditingState(on)
     if (!on) endScope()
@@ -1041,8 +1044,8 @@ export default function App() {
             autoTimes.current.add(id)
           } else if (!differsFromSaved(changed)) {
             askedTimes.current.delete(id)
-          } else if (!askedTimes.current.has(id)) {
-            askedTimes.current.add(id)
+          } else if (askedTimes.current.get(id) !== savedTimesFor(id)!.saved) {
+            askedTimes.current.set(id, savedTimesFor(id)!.saved)
             setNotice({
               kind: 'info',
               text: `“${changed.title}” now has different sections from its saved section times.`,

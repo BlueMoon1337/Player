@@ -26,7 +26,7 @@ import {
   sectionsToText,
   useSectionTimes,
 } from '../library/sectionTimes'
-import { hasOwnSections, hasSections } from '../library/store'
+import { hasSections } from '../library/store'
 
 const numbered = (name: string, n: number) => Array.from({ length: n }, (_, i) => `${name} ${i + 1}`)
 
@@ -358,7 +358,7 @@ export function SongSections({
           </span>
         ) : savedTimesFor(song.id) ? (
           <span className="muted sec-clip-note">Saved in Library ▸ Section Times</span>
-        ) : hasOwnSections(song) ? (
+        ) : hasSections(song) ? (
           <span className="sec-clip-note">
             <button className="small" title="Keep these section times in Library ▸ Section Times, for future reference" onClick={() => saveTimes('Saved in Library ▸ Section Times')}>
               Add to Section Times
