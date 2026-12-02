@@ -1,11 +1,11 @@
 {
-  "version": "1.4.22",
-  "notes": "- Paste Times: a time in brackets doesn't leave them in the name\n- Setlist: the loaded copy of a song stays put when songs come and go\n- MIDI Out: a device that can't be sent to never stops playback\n- Library: a stem that couldn't load isn't dropped from the song\n- Library: an album or artist named \"Unknown …\" opens its own songs\n- Spoken cues: no cue over a Fade Out for the section that never comes\n- Setlist: a song in it twice plays on from the copy that's loaded\n- Song Settings: a title left empty goes back to the one it had\n- Import: a MultiTracks zip downloaded twice still gives its title, key and BPM\n- Import: tracks keep their whole names when files share a first letter\n- Setlists: renaming to the same name with a space isn't an undo step\n- Lumen pairing: the code as Lumen shows it, and one pairing at a time\n- Lumen: only the Lumen asked can answer a play or a pairing",
-  "date": "2026-12-02T13:19:13.677Z",
+  "version": "1.4.23",
+  "notes": "- Routing: a Gayageum track goes to Aux, not the Click bus",
+  "date": "2026-12-02T13:21:50.753Z",
   "interface": {
-    "file": "Player-1.4.22-update.zip",
-    "sha512": "f7f9b878cb55bc8a8e96e9b6d10c65db4fa82d45f4e0ce5991eca2dcc4a5ecf3b5b207330ec5cb46c103e7e39b12dec3e2a6c261cb65fe499778f03a2b23364d",
+    "file": "Player-1.4.23-update.zip",
+    "sha512": "ae0ed775b43097d957a8dc5a9f35b705f421991eaa4faeb4550c5762ac40cc6d95d55c19515434ce52763dbde1b5ff9fdf827f66f351bb16657c8eba62066888",
     "electron": "44.7.0",
-    "signature": "9plN8ZiFGREzXSPHAO2OttN04qZ0y775dysPwgBsq66fIzsNZmMV3LBWmei73PEkTh8a1tc28mYLMxLQvwT0Cg=="
+    "signature": "A3KsmtU4bRy6Q9P2wwfJfcRZqlGzQO818Ww4pM860fYwgdMscAzx8jCGHwubbGmi2J6DWKJde5h6vGaNnj3JBg=="
   }
 }
