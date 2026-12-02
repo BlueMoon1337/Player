@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Engine } from '../audio/engine'
 import { KEYS, type Song } from '../audio/types'
 import { SongSections } from './SongSections'
@@ -79,6 +79,15 @@ export interface PadChoices {
 export function EditPanel({ song, edit, pads }: Omit<EditProps, 'engine'> & { pads?: PadChoices }) {
   // A track renamed on its fader goes by that name here too (and its own).
   const { trackNames } = useSettings()
+  const titleBefore = useRef(song.title)
+  // Closed (Escape) with the title still empty: it goes back too.
+  useEffect(
+    () => () => {
+      if (!song.title.trim() && titleBefore.current.trim()) edit('Rename Song', () => (song.title = titleBefore.current), 'title')
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [song],
+  )
   return (
     <div className="panel edit-panel">
       <div className="panel-head">
@@ -86,7 +95,12 @@ export function EditPanel({ song, edit, pads }: Omit<EditProps, 'engine'> & { pa
           Title
           <input
             value={song.title}
+            onFocus={() => (titleBefore.current = song.title)}
             onChange={(e) => edit('Rename Song', () => (song.title = e.target.value), 'title')}
+            // A song needs a title: left empty, it goes back to the one it had.
+            onBlur={() => {
+              if (!song.title.trim() && titleBefore.current.trim()) edit('Rename Song', () => (song.title = titleBefore.current), 'title')
+            }}
           />
         </label>
         <label>
