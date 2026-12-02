@@ -88,7 +88,7 @@ Flute, 1-3: aux
 French Horn, 1-3: horns
 Full Score: aux
 FX, 1-2: fx
-Gayageum: click
+Gayageum: aux
 Glockenspiel: aux
 Guide (Dynamic): guide
 Guide (Non-Dynamic): guide
