@@ -1,4 +1,4 @@
-import { BUSES, type BusId, autoPanOutput, busOutput, trackBus } from './routing'
+import { BUSES, type BusId, autoPanOutput, busOutput, entryOf, trackBus } from './routing'
 import { cuts, fadeOut, fullEnd, nextCut, pastCut, toHeard } from './arrangement'
 import { freeMemory, isFoldedStereo } from './decoder'
 import { barBefore, nextBar } from './grid'
@@ -386,7 +386,7 @@ export class Engine {
   }
 
   private sideSetting(key: string): Side | null {
-    const v = this.sides[key]
+    const v = entryOf(this.sides, key)
     return v === 'L' || v === 'R' ? v : null
   }
 

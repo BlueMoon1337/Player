@@ -79,12 +79,7 @@ const DEFAULTS: Settings = {
   faderSides: {},
 }
 
-/**
- * An entry of a table keyed by track name: only its own, so a track called "constructor" or
- * "toString" isn't taken for one of every object's built-in functions.
- */
-export const entryOf = (table: Record<string, string>, key: string): string | undefined =>
-  Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined
+export { entryOf, withoutEntry } from './audio/routing'
 
 const KEY = 'player.prefs.v1'
 const BUSES_PER_SONG_KEY = 'player.prefs.busesPerSong'

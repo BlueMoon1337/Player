@@ -6,7 +6,7 @@ import { type BusId, TRACK_BUSES, autoPanOutput, busName, defaultTrackBus } from
 import { type Bus, type ChannelSettings, type Song, busLabel, busOptions, parseBus, sectionIndexAt } from '../audio/types'
 import { type MenuEntry, confirmDialog, promptDialog, showContextMenu } from './Ask'
 import { busSettingsLocked } from './RoutingTabs'
-import { entryOf, getSettings, setSetting, useSettings } from '../settings'
+import { entryOf, getSettings, setSetting, useSettings, withoutEntry } from '../settings'
 import { Fader } from './Fader'
 import { LoopForeverIcon, LoopOnceIcon } from './LoopIcons'
 import { ConsoleButton, consoleMenu, useConsoleState } from './ConsoleButton'
@@ -218,7 +218,7 @@ export function Mixer(p: Props) {
   const sideMenu = (key: string, usual: string): MenuEntry => {
     const own = entryOf(settings.faderSides, key)
     const set = (side: Side | null) => {
-      const { [key]: _, ...rest } = getSettings().faderSides
+      const rest = withoutEntry(getSettings().faderSides, key)
       setSetting('faderSides', side ? { ...rest, [key]: side } : rest)
     }
     return {
@@ -301,7 +301,7 @@ export function Mixer(p: Props) {
     })
     if (name === null) return
     const key = nameKey(c)
-    const { [key]: _, ...rest } = getSettings().trackNames
+    const rest = withoutEntry(getSettings().trackNames, key)
     const clean = name.trim().slice(0, 40)
     setSetting('trackNames', !clean || clean === c.name ? rest : { ...rest, [key]: clean })
   }
@@ -313,7 +313,7 @@ export function Mixer(p: Props) {
           {
             label: `Use Its Own Name (“${c.name}”)`,
             onClick: () => {
-              const { [nameKey(c)]: _, ...rest } = getSettings().trackNames
+              const rest = withoutEntry(getSettings().trackNames, nameKey(c))
               setSetting('trackNames', rest)
             },
           },

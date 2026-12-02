@@ -216,6 +216,26 @@ const DEFAULT_BY_NAME = new Map(TRACK_DEFAULTS.map((t) => [t.name.toLowerCase(),
 
 const key = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
 
+const own = (table: Record<string, string>, k: string) => Object.prototype.hasOwnProperty.call(table, k)
+
+/**
+ * An entry of a table kept by track name (renames, sides): as Settings ▸ Tracks matches a track to
+ * its bus, "KEYS" in one song is the "Keys" of another. Only the table's own entries, so a track
+ * called "constructor" isn't taken for one of every object's built-in functions.
+ */
+export function entryOf(table: Record<string, string>, name: string): string | undefined {
+  if (own(table, name)) return table[name]
+  const k = key(name)
+  for (const n of Object.keys(table)) if (key(n) === k) return table[n]
+  return undefined
+}
+
+/** The table without any entry for this track name, however it's written. */
+export function withoutEntry(table: Record<string, string>, name: string): Record<string, string> {
+  const k = key(name)
+  return Object.fromEntries(Object.entries(table).filter(([n]) => key(n) !== k))
+}
+
 /** Names Playback doesn't list, by what they usually mean (MultiTracks' and others' shorthand). */
 const GUESSES: [RegExp, BusId][] = [
   [/click/, 'click'],
