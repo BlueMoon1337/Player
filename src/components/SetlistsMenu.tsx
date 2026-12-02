@@ -9,6 +9,7 @@ import {
   deleteSong,
   duplicateSetlist,
   getLibrary,
+  hasSections,
   librarySongs,
   moveInSetlist,
   newSetlist,
@@ -21,6 +22,8 @@ import {
   SONG_DRAG,
   useLibrary,
 } from '../library/store'
+import { differsFromSaved, recordSectionTimes, savedTimesFor, useSectionTimes } from '../library/sectionTimes'
+import { SectionTimesView } from './SectionTimesView'
 import { type MenuEntry, confirmDelete, isAsking, promptDialog, showContextMenu } from './Ask'
 import { coverFallback } from '../audio/synth'
 
@@ -109,8 +112,9 @@ const listText = (items: string[]) =>
 
 export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onClose }: Props) {
   const lib = useLibrary()
+  const savedTimes = useSectionTimes()
   const current = currentSetlist(lib)
-  const [view, setView] = useState<'library' | 'setlist'>('setlist')
+  const [view, setView] = useState<'library' | 'setlist' | 'times'>('setlist')
   const add = (songId: string) => addToSetlist(current.id, [songId])
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<number | null>(null)
@@ -149,7 +153,9 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
   const shown =
     view === 'library'
       ? all.filter((s) => [s.title, s.artist, s.album].some((t) => t?.toLowerCase().includes(q)))
-      : setlistSongs(current, lib)
+      : view === 'setlist'
+        ? setlistSongs(current, lib)
+        : []
 
   /** + Add: a menu of the setlists (✓ where the song is already), and a new one. */
   /** How long a song plays: as arranged in this setlist (cut sections left out), or in full in the library. */
@@ -201,6 +207,7 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
         return
       }
       if (e.key === 'Escape') onClose()
+      else if (view === 'times') return
       else if (e.key === 'Delete' || e.key === 'Backspace') void deleteSelected()
       else if (e.key === 'ArrowDown') setSelected((s) => Math.min(shown.length - 1, s === null ? 0 : s + 1))
       else if (e.key === 'ArrowUp') setSelected((s) => Math.max(0, s === null ? 0 : s - 1))
@@ -236,6 +243,12 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
         { label: 'Move Down', disabled: index === shown.length - 1, onClick: () => moveInSetlist(current.id, index, index + 1) },
       )
     }
+    // Section Times: save this song's times, or update them when its sections have changed.
+    if (!savedTimesFor(song.id)) {
+      if (hasSections(song)) items.push('separator', { label: 'Add to Section Times', onClick: () => recordSectionTimes(song) })
+    } else if (differsFromSaved(song)) {
+      items.push('separator', { label: 'Update Section Times', onClick: () => recordSectionTimes(song) })
+    }
     if (desktop && song.source === 'library') {
       items.push('separator', { label: 'Show Files', onClick: () => void desktop!.library.reveal(song.id) })
     }
@@ -266,6 +279,10 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
           <button className={`sl-side-item ${view === 'library' ? 'active' : ''}`} onClick={() => setView('library')}>
             <span>All Songs</span>
             <span className="sl-count">{all.length}</span>
+          </button>
+          <button className={`sl-side-item ${view === 'times' ? 'active' : ''}`} onClick={() => setView('times')} title="Saved section times, for future reference">
+            <span>Section Times</span>
+            <span className="sl-count">{savedTimes.length}</span>
           </button>
           <div className="sl-side-head">
             Setlists
@@ -325,6 +342,9 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
           </div>
         </aside>
 
+        {view === 'times' ? (
+          <SectionTimesView onClose={onClose} />
+        ) : (
         <section className="sl-main">
           <header className="sl-head">
             <h3>{view === 'library' ? 'Library' : current.name}</h3>
@@ -498,6 +518,7 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
             </footer>
           )}
         </section>
+        )}
       </div>
     </div>
   )

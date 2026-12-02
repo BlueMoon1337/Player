@@ -3586,3 +3586,59 @@ button.smap-btn:hover {
 .lp-time-actions .danger {
   color: var(--mute);
 }
+
+/* Setlists & Library ▸ Section Times. */
+.sl-row.st-row {
+  grid-template-columns: 34px minmax(0, 1fr) 84px 52px auto;
+}
+.st-entry.open {
+  margin-bottom: 4px;
+}
+.st-badge {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--muted);
+}
+.st-badge.changed {
+  background: #3a2a10;
+  color: #fbbf24;
+}
+.st-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.st-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 2px 16px;
+  padding: 6px 12px 10px 52px;
+}
+.st-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.st-time-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-time-at {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.st-saved {
+  grid-column: 1 / -1;
+  padding-top: 4px;
+  font-size: 12px;
+}
