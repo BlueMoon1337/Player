@@ -56,6 +56,44 @@ function fadeSeconds(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0.5 && v <= 600 ? Math.round(v * 100) / 100 : null
 }
 
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
+
+/**
+ * A song.json as read, with what's missing or malformed put right (a hand-edited file, or one
+ * written by something else), so one odd song can't stop the library opening. Null when it
+ * isn't a song record at all, or has no length.
+ */
+function repairSong(raw: unknown, folder: string): SongRecord | null {
+  const r = raw as Record<string, unknown> | null
+  if (!r || r.version !== 1 || r.id !== folder || !Array.isArray(r.stems)) return null
+  if (!finite(r.duration) || r.duration <= 0) return null
+  const sig = Array.isArray(r.timeSig) && r.timeSig.length === 2 && r.timeSig.every((n) => finite(n) && n > 0 && n <= 64) ? (r.timeSig as [number, number]) : null
+  const sections = Array.isArray(r.sections)
+    ? (r.sections as Record<string, unknown>[]).filter(
+        (x): x is Section & Record<string, unknown> => !!x && typeof x.id === 'string' && typeof x.name === 'string' && finite(x.start) && (x.start as number) >= 0,
+      )
+    : []
+  return {
+    ...(r as unknown as SongRecord),
+    title: text(r.title)?.trim() || folder,
+    key: text(r.key) || 'C',
+    bpm: finite(r.bpm) && r.bpm > 0 && r.bpm < 1000 ? r.bpm : 120,
+    timeSig: sig ?? [4, 4],
+    clickOffset: finite(r.clickOffset) ? r.clickOffset : 0,
+    artist: text(r.artist),
+    album: text(r.album),
+    added: finite(r.added) ? r.added : undefined,
+    artwork: text(r.artwork),
+    clickStem: text(r.clickStem) ?? null,
+    pad: text(r.pad),
+    sections: sections.length ? sections.sort((a, b) => a.start - b.start) : [{ id: `sec-${folder}`, name: 'Song', start: 0 }],
+    stems: (r.stems as Record<string, unknown>[]).filter(
+      (s): s is { id: string; name: string; file: string } => !!s && typeof s.id === 'string' && typeof s.name === 'string' && typeof s.file === 'string',
+    ),
+  }
+}
+
 /** Reads library.json (version 1 had a single setlist), keeping only well-formed entries. */
 function parseLibraryFile(raw: unknown): LibraryState | null {
   const lib = raw as Record<string, unknown> | null
@@ -182,8 +220,8 @@ export class Library {
     for (const entry of await fs.readdir(this.songsDir, { withFileTypes: true })) {
       if (!entry.isDirectory() || !ID_RE.test(entry.name)) continue
       try {
-        const rec = JSON.parse(await fs.readFile(path.join(this.songsDir, entry.name, 'song.json'), 'utf8'))
-        if (rec?.version === 1 && rec.id === entry.name && Array.isArray(rec.stems)) songs.push(rec)
+        const rec = repairSong(JSON.parse(await fs.readFile(path.join(this.songsDir, entry.name, 'song.json'), 'utf8')), entry.name)
+        if (rec) songs.push(rec)
       } catch {
         // Unfinished import or hand-edited file: skip rather than refuse to start.
       }
