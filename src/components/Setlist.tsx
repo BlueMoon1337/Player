@@ -11,10 +11,12 @@ interface Props {
   /** The current setlist's songs, in order. */
   songs: Song[]
   currentId: string | null
+  /** Which card is loaded (the song can be in the setlist twice). */
+  currentIndex: number
   playing: boolean
   /** Settings ▸ General ▸ Fade Length: the Fade Out Music box fades Lumen's music over it. */
   fadeSeconds?: number
-  onSelect: (id: string) => void
+  onSelect: (id: string, index: number) => void
   onImport: (files: File[]) => void
   /** Replaces the browser file picker (desktop uses a native dialog). */
   onImportClick?: () => void
@@ -165,7 +167,7 @@ function EndMenu({
 }
 
 export function Setlist(p: Props) {
-  const { songs, currentId, onSelect, onImport, onImportClick, onRemove, onMove, editing } = p
+  const { songs, onSelect, onImport, onImportClick, onRemove, onMove, editing } = p
   const input = useRef<HTMLInputElement>(null)
   /** The end-of-song popover: which card (by position) and where its button is. */
   const [endMenu, setEndMenu] = useState<{ index: number; anchor: DOMRect } | null>(null)
@@ -211,7 +213,7 @@ export function Setlist(p: Props) {
   }
   const dropClass = (i: number) => (dropAt === i ? 'drop-before' : '')
   const menu = (s: Song, i: number): MenuEntry[] => [
-    { label: 'Load', onClick: () => onSelect(s.id) },
+    { label: 'Load', onClick: () => onSelect(s.id, i) },
     { label: 'Song Settings…', onClick: () => p.onSongSettings(s.id) },
     'separator',
     { label: 'Move Left', disabled: i === 0, onClick: () => onMove(i, -1) },
@@ -243,7 +245,7 @@ export function Setlist(p: Props) {
             <div
               key={`${s.id}-${i}`}
               data-index={i}
-              className={`ecard-wrap ${s.id === currentId ? 'active' : ''} ${dropClass(i)} ${dragFrom === i ? 'dragging' : ''}`}
+              className={`ecard-wrap ${i === p.currentIndex ? 'active' : ''} ${dropClass(i)} ${dragFrom === i ? 'dragging' : ''}`}
             >
               <div
                 className="ecard"
@@ -260,7 +262,7 @@ export function Setlist(p: Props) {
                   setDropAt(null)
                 }}
                 onContextMenu={(e) => showContextMenu(e, menu(s, i))}
-                onDoubleClick={() => onSelect(s.id)}
+                onDoubleClick={() => onSelect(s.id, i)}
               >
                 <img className="ecard-art" src={s.artwork} alt="" draggable={false} onError={coverFallback(s.title)} />
                 <button className="ec-btn ec-remove" title="Remove from setlist (stays in the library)" onClick={() => onRemove(i)}>
@@ -297,8 +299,8 @@ export function Setlist(p: Props) {
                   </button>
                 )}
               </div>
-              <button className="ecard-title" onClick={() => onSelect(s.id)} title={s.artist ? `${s.title} — ${s.artist}` : s.title}>
-                {s.id === currentId && (
+              <button className="ecard-title" onClick={() => onSelect(s.id, i)} title={s.artist ? `${s.title} — ${s.artist}` : s.title}>
+                {i === p.currentIndex && (
                   <svg className={`ecard-playing ${p.playing ? 'on' : ''}`} viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M7 5v14l11-7z" />
                   </svg>
@@ -340,10 +342,10 @@ export function Setlist(p: Props) {
         <div
           key={`${s.id}-${i}`}
           data-index={i}
-          className={`song-card ${s.id === currentId ? 'active' : ''} ${dropClass(i)}`}
+          className={`song-card ${i === p.currentIndex ? 'active' : ''} ${dropClass(i)}`}
           onContextMenu={(e) => showContextMenu(e, menu(s, i))}
         >
-          <button className="song-card-main" onClick={() => onSelect(s.id)} title={s.artist ? `${s.title} — ${s.artist}` : s.title}>
+          <button className="song-card-main" onClick={() => onSelect(s.id, i)} title={s.artist ? `${s.title} — ${s.artist}` : s.title}>
             <img src={s.artwork} alt="" onError={coverFallback(s.title)} />
             <div className="song-card-text">
               <div className="song-card-title">{s.title}</div>

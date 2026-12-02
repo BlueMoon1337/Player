@@ -130,6 +130,8 @@ export default function App() {
   // The main window plays the current setlist.
   const songs = useMemo(() => setlistSongs(setlist ?? undefined, lib), [setlist, lib])
   const [currentId, setCurrentId] = useState<string | null>(null)
+  /** Which entry of the setlist is loaded: a song can be in it twice (a reprise). */
+  const [currentEntry, setCurrentEntry] = useState<number | null>(null)
   const [loading, setLoading] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   /** Export Player: what this copy can be exported as, and while exporting, how far (null: can't tell). */
@@ -196,7 +198,7 @@ export default function App() {
    * The latest song asked for (by a click, a key, the end of a song…) while it loads: an earlier
    * request that finishes loading later doesn't take its place, and ← / → step from it.
    */
-  const selection = useRef<{ n: number; id: string | null }>({ n: 0, id: null })
+  const selection = useRef<{ n: number; id: string | null; entry?: number | null }>({ n: 0, id: null })
 
   /**
    * Where section changes go: the current setlist only, unless told every setlist. Back to this
@@ -626,11 +628,12 @@ export default function App() {
    * Crossfade) without stopping that one first.
    */
   const selectSong = useCallback(
-    async (id: string, start: 'cue' | 'play' | { crossfade: number | null } = 'cue') => {
+    async (id: string, start: 'cue' | 'play' | { crossfade: number | null } = 'cue', entry?: number) => {
       const target = lib.songs[id]
       if (!target) return
       const ticket = ++selection.current.n
       selection.current.id = id
+      selection.current.entry = entry ?? null
       const handoff = typeof start === 'object' ? start : null
       if (!handoff) {
         engine.pause()
@@ -662,7 +665,8 @@ export default function App() {
       if (handoff) await engine.handOff(target, handoff.crossfade)
       else engine.load(target)
       setCurrentId(id)
-      engine.sendMidi([0xc0, Math.max(0, songs.indexOf(target)) & 0x7f])
+      setCurrentEntry(entry ?? null)
+      engine.sendMidi([0xc0, Math.max(0, entry ?? songs.indexOf(target)) & 0x7f])
       if (padFollow) setPadKey(keyRoot(target.key))
       if (start === 'play') await engine.play()
     },
@@ -735,7 +739,8 @@ export default function App() {
     },
     [setlist, songs, link],
   )
-  const currentIndex = songs.findIndex((s) => s.id === currentId)
+  const currentIndex =
+    currentEntry !== null && songs[currentEntry]?.id === currentId ? currentEntry : songs.findIndex((s) => s.id === currentId)
 
   useEffect(
     () =>
@@ -746,12 +751,12 @@ export default function App() {
         if (continuePad) setPadOn(true)
         if (end === 'stay') return
         if (end === 'cue') {
-          const next = songs[i + 1] ?? songs[0]
-          if (next.id === currentId) engine.seek(0)
-          else void selectSong(next.id)
+          const at = i + 1 < songs.length ? i + 1 : 0
+          if (at === i) engine.seek(0)
+          else void selectSong(songs[at].id, 'cue', at)
         } else {
           // AutoLink, or an Overlap / Crossfade whose hand-off point was never crossed.
-          void selectSong(songs[i + 1].id, 'play')
+          void selectSong(songs[i + 1].id, 'play', i + 1)
         }
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -777,28 +782,34 @@ export default function App() {
     engine.setHandoff(last ?? Math.max(0, heardEnd(song) - fadeSeconds))
     return engine.onHandoff(() => {
       if (continuePad) setPadOn(true)
-      void selectSong(next.id, { crossfade: end === 'crossfade' ? fadeSeconds : null })
+      void selectSong(next.id, { crossfade: end === 'crossfade' ? fadeSeconds : null }, i + 1)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentIndex, song, songs, endFor, selectSong, ensureStems, fadeSeconds, version])
 
   const step = useCallback(
     (dir: -1 | 1) => {
-      const from = selection.current.id ?? currentId
-      const i = songs.findIndex((s) => s.id === from)
+      // From the song still loading, if one is; else the loaded entry.
+      const pending = selection.current.id
+      const i =
+        pending === null
+          ? currentIndex
+          : selection.current.entry != null && songs[selection.current.entry]?.id === pending
+            ? selection.current.entry
+            : songs.findIndex((s) => s.id === pending)
       const next = songs[i + dir]
-      if (next) void selectSong(next.id)
+      if (next) void selectSong(next.id, 'cue', i + dir)
     },
-    [songs, currentId, selectSong],
+    [songs, currentIndex, selectSong],
   )
 
   /** ← key: back to the start, or to the previous song when already there. */
   const onPrev = useCallback(() => {
     // While a song is still loading, ← goes to the one before it (→ then ← comes back).
     if (selection.current.id !== null) step(-1)
-    else if (engine.position > 2 || !songs.length || songs[0].id === currentId) engine.seek(0)
+    else if (engine.position > 2 || currentIndex <= 0) engine.seek(0)
     else step(-1)
-  }, [songs, currentId, step])
+  }, [currentIndex, step])
 
   /** Imports one or more songs: into the library, onto the end of the current setlist, first one loaded. */
   const runImport = useCallback(async (job: (status: (text: string) => void) => Promise<LibraryImport>) => {
@@ -1102,6 +1113,7 @@ export default function App() {
         <Setlist
           songs={songs}
           currentId={currentId}
+          currentIndex={currentIndex}
           editing={editing}
           playing={state.playing}
           fadeSeconds={fadeSeconds}
@@ -1109,7 +1121,7 @@ export default function App() {
           onSongEnd={(id, end) => setlist && setSongEnd(setlist.id, id, end)}
           onAddSong={(index, anchor) => setAddAt({ index: index ?? songs.length, anchor })}
           onSongSettings={(id) => openSongSettings(id)}
-          onSelect={(id) => void selectSong(id)}
+          onSelect={(id, index) => void selectSong(id, 'cue', index)}
           onImport={importFiles}
           onImportClick={desktop ? () => openImport() : undefined}
           onRemove={(i) => setlist && removeFromSetlist(setlist.id, i)}
