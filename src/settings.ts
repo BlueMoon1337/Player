@@ -81,6 +81,12 @@ const DEFAULTS: Settings = {
 
 export { entryOf, withoutEntry } from './audio/routing'
 
+/** The choices a setting can have: one saved by another version of Player that this one doesn't know is left at its default. */
+const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
+  clickSound: ['classic', 'woodblock', 'hihat', 'beep'] satisfies ClickSound[],
+  cueLanguage: ['off', 'en-female', 'en-male', 'es', 'pt', 'fr'] satisfies CueLanguage[],
+}
+
 const KEY = 'player.prefs.v1'
 const BUSES_PER_SONG_KEY = 'player.prefs.busesPerSong'
 
@@ -91,6 +97,7 @@ function load(): Settings {
     for (const k of Object.keys(DEFAULTS) as (keyof Settings)[]) {
       const v = saved[k]
       if (typeof v !== typeof DEFAULTS[k] || v === null || Array.isArray(v) !== Array.isArray(DEFAULTS[k])) continue
+      if (CHOICES[k] && !CHOICES[k].includes(v)) continue
       // A table of names: only its string entries.
       ;(out as Record<string, unknown>)[k] =
         typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'string')) : v
