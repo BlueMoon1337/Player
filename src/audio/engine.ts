@@ -16,6 +16,13 @@ interface Channel {
   input: GainNode
   gain: GainNode
   panner: StereoPannerNode
+  /**
+   * Put on a side (without Auto Pan): folded to one channel, as a side's own output folds it,
+   * and into that side of its pair. Hard panning would sum a stereo track's two sides instead,
+   * 6 dB louder than the same track on a side under Auto Pan.
+   */
+  fold: GainNode
+  sideMerger: ChannelMergerNode
   analyser: AnalyserNode
   settings: ChannelSettings
   /** One of the loaded song's stems (removed when another song loads). */
@@ -609,8 +616,7 @@ export class Engine {
   }
 
   private route(ch: Channel) {
-    ch.gain.disconnect()
-    ch.panner.disconnect()
+    this.disconnectChannel(ch)
     ch.gain.connect(ch.analyser)
     if (ch.group === 'click' && ch.id !== 'click' && ch.id !== 'cues') {
       // Click sub-channels always feed the Click bus, which carries the routing.
@@ -619,9 +625,19 @@ export class Engine {
     }
     const bus = this.channelOutput(ch)!
     const side = this.sideOf(ch)
-    ch.panner.pan.value = side === 'L' ? -1 : side === 'R' ? 1 : 0
     if (parseBus(bus).kind === 'mono') ch.gain.connect(this.output(bus).input)
-    else ch.gain.connect(ch.panner).connect(this.output(bus).input)
+    else if (side) {
+      ch.gain.connect(ch.fold)
+      ch.fold.connect(ch.sideMerger, 0, side === 'L' ? 0 : 1)
+      ch.sideMerger.connect(this.output(bus).input)
+    } else ch.gain.connect(ch.panner).connect(this.output(bus).input)
+  }
+
+  private disconnectChannel(ch: Channel) {
+    ch.gain.disconnect()
+    ch.panner.disconnect()
+    ch.fold.disconnect()
+    ch.sideMerger.disconnect()
   }
 
   get canSelectOutput(): boolean {
@@ -669,6 +685,10 @@ export class Engine {
     const input = this.ctx.createGain()
     const gain = this.ctx.createGain()
     const panner = this.ctx.createStereoPanner()
+    const fold = this.ctx.createGain()
+    fold.channelCount = 1
+    fold.channelCountMode = 'explicit'
+    const sideMerger = this.ctx.createChannelMerger(2)
     const analyser = this.ctx.createAnalyser()
     analyser.fftSize = 512
     input.connect(gain)
@@ -680,6 +700,8 @@ export class Engine {
       input,
       gain,
       panner,
+      fold,
+      sideMerger,
       analyser,
       settings: {
         ...DEFAULT_SETTINGS,
@@ -921,10 +943,7 @@ export class Engine {
         s.disconnect()
         this.ringing = this.ringing.filter((r) => r !== s)
         if (--count > 0) return
-        for (const ch of chans) {
-          ch.gain.disconnect()
-          ch.panner.disconnect()
-        }
+        for (const ch of chans) this.disconnectChannel(ch)
       }
       try {
         s.loop = false
@@ -1002,8 +1021,7 @@ export class Engine {
     for (const id of [...this.order]) {
       const ch = this.channels.get(id)!
       if (!ch.fromSong) continue
-      ch.gain.disconnect()
-      ch.panner.disconnect()
+      this.disconnectChannel(ch)
       this.channels.delete(id)
       this.order = this.order.filter((o) => o !== id)
     }
