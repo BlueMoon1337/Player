@@ -266,11 +266,22 @@ export interface LumenState {
      * or without a command: that Lumen doesn't know it.
      */
     can: Partial<Record<LumenWhat, string | null>> | null
+    /** This Player may play there: paired with it, on the same computer, or a Lumen from before pairing. */
+    paired: boolean
   } | null
   /** Other copies of Lumen answering too. */
   others: number
   /** macOS (Local Network privacy) refused to let Player reach the network. */
   blocked: boolean
+}
+
+export interface LumenPairResult {
+  ok: boolean
+  /** Ask for the code Lumen shows (again, after a mistyped one). */
+  askCode: boolean
+  message: string | null
+  /** The computer whose Lumen it is. */
+  lumen?: string
 }
 
 export interface LumenPlayResult {
@@ -396,6 +407,10 @@ export interface DesktopAPI {
     setLooking(on: boolean): void
     /** `seconds`: how long a fade takes. */
     play(what: LumenWhat, seconds?: number): Promise<LumenPlayResult>
+    /** Pairs with Lumen: without `code` it shows one; `cancel` takes it down. */
+    pair(code?: string, cancel?: boolean): Promise<LumenPairResult>
+    /** Forgets the pairing with the Lumen the boxes use. */
+    forget(): Promise<void>
   }
 }
 

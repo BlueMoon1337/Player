@@ -7,7 +7,7 @@ import { useAudioDevices } from './Panels'
 import { BusesTab, TracksTab } from './RoutingTabs'
 import { confirmDialog, isMenuOpen } from './Ask'
 import { modelName, pickConsoleStrip, targetLabel, useConsoleState } from './ConsoleButton'
-import { useLumenState } from './LumenBoxes'
+import { pairWithLumen, useLumenState } from './LumenBoxes'
 
 export type SettingsTab = 'general' | 'tracks' | 'buses' | 'console' | 'about'
 
@@ -168,7 +168,9 @@ function LumenColumn() {
         ? `Found on “${l.name}”, still starting.`
         : !l.allowed
           ? `Found on “${l.name}”, but set not to let Player play anything (Lumen’s Settings ▸ Player).`
-          : `Found on “${l.name}”: ${l.countdowns} countdown video${l.countdowns === 1 ? '' : 's'}, ${l.outro ? `outro “${l.outro}”` : 'no outro'}${l.music ? `, playing “${l.music}”` : ''}.`
+          : !l.paired
+            ? `Found on “${l.name}”, but not paired: Lumen on another computer plays only for Players paired with it.`
+            : `Found on “${l.name}”: ${l.countdowns} countdown video${l.countdowns === 1 ? '' : 's'}, ${l.outro ? `outro “${l.outro}”` : 'no outro'}${l.music ? `, playing “${l.music}”` : ''}.`
       : s?.blocked
         ? 'macOS is blocking Player from the local network: allow Player in System Settings ▸ Privacy & Security ▸ Local Network.'
         : 'Not found yet: open Lumen (1.0.17 or later) on this computer or one on the same network.'
@@ -182,8 +184,28 @@ function LumenColumn() {
         <Switch label="Show Lumen Features" on={on} set={(v) => setSetting('lumenBoxes', v)} />
       </Row>
       <Row title="Lumen" desc={found}>
-        <span className={`console-state ${on && l?.ready && l.allowed ? 'on' : ''}`} aria-hidden="true" />
+        <span className={`console-state ${on && l?.ready && l.allowed && l.paired ? 'on' : ''}`} aria-hidden="true" />
       </Row>
+      {on && l && (
+        <Row
+          title="Pairing"
+          desc={
+            l.paired
+              ? 'Paired, or on this computer (which needs none). Forget stops this Player playing there until it’s paired again; Lumen’s Settings ▸ Player can remove it too.'
+              : 'Lumen shows a six-digit code to type in here. Once paired, this Player can play the countdown and outro and fade the music there.'
+          }
+        >
+          {l.paired ? (
+            <button className="small" onClick={() => void desktop?.lumen.forget()}>
+              Forget
+            </button>
+          ) : (
+            <button className="small primary" onClick={() => void pairWithLumen()}>
+              Pair…
+            </button>
+          )}
+        </Row>
+      )}
     </div>
   )
 }

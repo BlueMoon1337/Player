@@ -614,6 +614,10 @@ function registerIpc() {
     const fade = typeof seconds === 'number' && Number.isFinite(seconds) ? Math.max(0.5, Math.min(30, seconds)) : undefined
     return lumenLink.play(what, fade)
   })
+  handle('lumen:pair', (code: unknown, cancel: unknown) =>
+    lumenLink.pair(typeof code === 'string' ? code.slice(0, 20) : undefined, cancel === true),
+  )
+  handle('lumen:forget', () => lumenLink.forget())
 
   ipcMain.on('app:active', (e, on: unknown) => {
     if (trusted(e)) setActive(on === true)
@@ -682,7 +686,10 @@ if (!app.requestSingleInstanceLock()) {
     consoleLink = new ConsoleLink(path.join(app.getPath('userData'), 'consoles.json'), (s) =>
       win?.webContents.send('console:state', s),
     )
-    lumenLink = new LumenLink((s) => win?.webContents.send('lumen:state', s))
+    lumenLink = new LumenLink(
+      (s) => win?.webContents.send('lumen:state', s),
+      path.join(app.getPath('userData'), 'lumen.json'),
+    )
     registerAppProtocol()
     setupPermissions()
     registerIpc()

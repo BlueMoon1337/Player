@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { desktop } from '../platform'
 import type { LumenState, LumenWhat } from '../platform/types'
 import { useSettings } from '../settings'
+import { alertDialog, promptDialog } from './Ask'
 
 /*
  * The Random Countdown and Fade Out Music boxes (before the first song) and the Outro box (after
@@ -40,6 +41,33 @@ export function useLumenState(): LumenState | null {
   )
 }
 
+/**
+ * Pairs Player with Lumen on another computer: Lumen shows a six-digit code, typed in here. True
+ * once paired.
+ */
+export async function pairWithLumen(): Promise<boolean> {
+  if (!desktop) return false
+  let r = await desktop.lumen.pair()
+  const on = r.lumen ? ` on “${r.lumen}”` : ''
+  while (r.askCode) {
+    const code = await promptDialog({
+      title: `Pair with Lumen${on}`,
+      message: r.message ?? 'Type the code Lumen shows.',
+      placeholder: '123 456',
+      confirmLabel: 'Pair',
+    })
+    if (code === null) {
+      // Closed: Lumen takes its code down.
+      void desktop.lumen.pair(undefined, true)
+      return false
+    }
+    r = await desktop.lumen.pair(code)
+  }
+  if (r.ok) return true
+  await alertDialog({ title: `Couldn’t pair with Lumen${on}`, message: r.message ?? 'Lumen didn’t pair.' })
+  return false
+}
+
 /** How many boxes are showing: Lumen is looked for while any is. */
 let showing = 0
 
@@ -57,6 +85,9 @@ function status(s: LumenState | null, what: LumenWhat, seconds: number): { text:
   if (!l.ready) return { text: 'Lumen is starting', tip: `Lumen on “${on}” is still starting.`, ready: false }
   if (!l.allowed) {
     return { text: 'Off in Lumen', tip: `Lumen on “${on}” is set not to let Player play anything: turn it on in Lumen’s Settings ▸ Player.`, ready: false }
+  }
+  if (!l.paired) {
+    return { text: 'Pair with Lumen', tip: `Lumen on “${on}” plays only for Players paired with it. Click to pair: Lumen shows a code to type in here.`, ready: true }
   }
   if (what === 'fade-music') {
     // Lumen 1.0.17 can't fade its music for Player: it has no list of what it can do.
@@ -106,6 +137,10 @@ export function LumenBox({ what, seconds = 4 }: { what: LumenWhat; seconds?: num
   const st = status(s, what, seconds)
   const play = async () => {
     if (busy || !st.ready) return
+    if (s?.lumen && !s.lumen.paired) {
+      if (await pairWithLumen()) setResult({ ok: true, text: 'Paired with Lumen' })
+      return
+    }
     setBusy(true)
     try {
       const r = await desktop!.lumen.play(what, what === 'fade-music' ? seconds : undefined)

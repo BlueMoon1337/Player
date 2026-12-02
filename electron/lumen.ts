@@ -7,10 +7,19 @@
 // do; `{"cmd":"play","what":"random-countdown"|"outro"|"fade-music","id":…}` does it (a fade with
 // its "seconds"), and Lumen answers whether it did. Player only asks while the boxes are showing (Settings ▸ Connections ▸ Show Lumen Features): one
 // question to the network every few seconds, so a box can say whether Lumen is there.
+//
+// Pairing (Lumen 1.0.22 and later): Lumen on another computer only plays for a Player paired with
+// it. `{"cmd":"pair","player":…,"device":…}` makes Lumen show a six-digit code; sending it back
+// (`"code"`) gets a secret token, kept in lumen.json in Player's settings folder by Lumen's id and
+// sent with each play (never in the hellos, which go to the whole network). Lumen on this computer
+// needs no pairing.
 
+import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import dgram from 'node:dgram'
+import fs from 'node:fs'
 import os from 'node:os'
-import type { LumenPlayResult, LumenState, LumenWhat } from '../src/platform/types'
+import type { LumenPairResult, LumenPlayResult, LumenState, LumenWhat } from '../src/platform/types'
 
 const PORT = 57312
 const APP = 'lumen-remote'
@@ -36,6 +45,31 @@ interface Found {
   logo: string | null
   can: Partial<Record<LumenWhat, string | null>> | null
   seen: number
+  /** Lumen's own id (1.0.22 and later), which its token is kept by. */
+  id: string | null
+  /** It plays only for paired Players (1.0.22 and later). */
+  pairing: boolean
+  /** It says this Player is paired (or on this computer, where none is needed). */
+  paired: boolean
+}
+
+/** What Player keeps: its own id, and the token each Lumen gave it, by Lumen's id. */
+interface Saved {
+  player: string
+  tokens: Record<string, string>
+}
+
+/** This computer's name, as its user knows it ("Jason's iMac"): what Lumen shows when pairing. */
+function computerName(): string {
+  if (process.platform === 'darwin') {
+    try {
+      const name = execFileSync('scutil', ['--get', 'ComputerName'], { encoding: 'utf8', timeout: 2000 }).trim()
+      if (name) return name
+    } catch {
+      /* the host name will do */
+    }
+  }
+  return os.hostname().replace(/\.local$/, '') || 'Player'
 }
 
 /** The broadcast address of each IPv4 network this computer is on. */
@@ -59,14 +93,48 @@ export class LumenLink {
   private stopped = false
   private timer: NodeJS.Timeout | null = null
   private found = new Map<string, Found>()
-  private waiting = new Map<string, (reply: { ok: boolean; message: string | null }) => void>()
+  private waiting = new Map<string, (reply: Record<string, unknown>) => void>()
   private blocked = false
   /** The network questions of the current look, and how many failed: blocked if all of them do. */
   private round = { sent: 0, failed: 0, done: 0 }
   private lastSent = ''
   private seq = 0
 
-  constructor(private readonly onChange: (s: LumenState) => void) {}
+  private saved: Saved
+
+  constructor(
+    private readonly onChange: (s: LumenState) => void,
+    /** lumen.json in Player's settings folder. */
+    private readonly file: string,
+  ) {
+    this.saved = this.load()
+  }
+
+  private load(): Saved {
+    try {
+      const data = JSON.parse(fs.readFileSync(this.file, 'utf8')) as Partial<Saved>
+      if (typeof data.player === 'string' && data.player) {
+        const tokens: Record<string, string> = {}
+        for (const [k, v] of Object.entries(data.tokens ?? {})) if (typeof v === 'string') tokens[k] = v
+        return { player: data.player, tokens }
+      }
+    } catch {
+      /* none yet */
+    }
+    const fresh = { player: randomUUID(), tokens: {} }
+    this.write(fresh)
+    return fresh
+  }
+
+  private write(saved: Saved) {
+    try {
+      const tmp = `${this.file}.tmp`
+      fs.writeFileSync(tmp, JSON.stringify(saved, null, 2), { mode: 0o600 })
+      fs.renameSync(tmp, this.file)
+    } catch {
+      /* kept for this session only */
+    }
+  }
 
   start() {
     // The socket is made when the boxes first look for Lumen (see ensureSocket).
@@ -125,6 +193,7 @@ export class LumenLink {
             music: lumen.music,
             logo: lumen.logo,
             can: lumen.can,
+            paired: !lumen.pairing || lumen.paired,
           }
         : null,
       others: Math.max(0, this.found.size - 1),
@@ -142,8 +211,71 @@ export class LumenLink {
       lumen = this.chosen()
     }
     if (!lumen) return { ok: false, message: 'Lumen wasn’t found on the network. Check it’s open, on the same network, and allowed to use it.' }
+    const token = lumen.id ? this.saved.tokens[lumen.id] : undefined
+    const r = await this.ask(lumen, { cmd: 'play', what, ...(seconds !== undefined ? { seconds } : {}), ...(token ? { token } : {}) })
+    // Lumen only answers: ask again straight away, so the boxes show what's changed (the music gone).
+    setTimeout(() => this.look(), 300)
+    if (!r) return { ok: false, message: `Lumen on “${lumen.name}” didn’t answer.` }
+    if (r.pair === true) {
+      // Not paired (or removed in Lumen): the box offers pairing.
+      if (lumen.id && this.saved.tokens[lumen.id]) {
+        delete this.saved.tokens[lumen.id]
+        this.write(this.saved)
+      }
+      lumen.paired = false
+      this.emit()
+    }
+    return { ok: r.ok === true, message: typeof r.message === 'string' ? r.message : null, lumen: lumen.name }
+  }
+
+  /**
+   * Pairs with the Lumen the boxes use: without `code` Lumen shows one (askCode: type it in), with
+   * it Player gets its token. `cancel`: the code box was closed, so Lumen takes the code down.
+   */
+  async pair(code?: string, cancel = false): Promise<LumenPairResult> {
+    const lumen = this.chosen()
+    if (!lumen) return { ok: false, askCode: false, message: 'Lumen wasn’t found on the network.' }
+    const r = await this.ask(lumen, {
+      cmd: 'pair',
+      player: this.saved.player,
+      device: computerName(),
+      ...(code !== undefined ? { code } : {}),
+      ...(cancel ? { cancel: true } : {}),
+    })
+    if (!r) return { ok: false, askCode: false, message: `Lumen on “${lumen.name}” didn’t answer.`, lumen: lumen.name }
+    if (r.type !== 'pair') {
+      return { ok: false, askCode: false, message: `Lumen on “${lumen.name}” can’t pair: update it to 1.0.22 or later.`, lumen: lumen.name }
+    }
+    const id = typeof r.lumen === 'string' ? r.lumen : lumen.id
+    if (r.ok === true && typeof r.token === 'string' && id) {
+      this.saved.tokens[id] = r.token
+      this.write(this.saved)
+      lumen.paired = true
+      this.emit()
+      setTimeout(() => this.look(), 300)
+    }
+    return {
+      ok: r.ok === true,
+      askCode: r.askCode === true,
+      message: typeof r.message === 'string' ? r.message : null,
+      lumen: lumen.name,
+    }
+  }
+
+  /** Forgets the token for the Lumen the boxes use (it's removed in Lumen's Settings ▸ Player too). */
+  forget() {
+    const lumen = this.chosen()
+    if (!lumen?.id || !this.saved.tokens[lumen.id]) return
+    delete this.saved.tokens[lumen.id]
+    this.write(this.saved)
+    lumen.paired = false
+    this.emit()
+  }
+
+  /** Sends one request to a Lumen and waits for its answer (null when none comes). */
+  private async ask(lumen: Found, body: Record<string, unknown>): Promise<Record<string, unknown> | null> {
     const id = `${process.pid}-${++this.seq}`
-    const reply = new Promise<{ ok: boolean; message: string | null } | null>((resolve) => {
+    const reply = new Promise<Record<string, unknown> | null>((resolve) => {
       const t = setTimeout(() => {
         this.waiting.delete(id)
         resolve(null)
@@ -156,12 +288,8 @@ export class LumenLink {
     // Lumen on this computer is asked on 127.0.0.1, which keeps working when the network changes
     // (Wi-Fi drops, a new address) and is never blocked by macOS.
     const to = Date.now() - lumen.local < GONE_MS ? '127.0.0.1' : lumen.address
-    this.send({ app: APP, v: 1, cmd: 'play', what, id, ...(seconds !== undefined ? { seconds } : {}) }, to, true)
-    // Lumen only answers: ask again straight away, so the boxes show what's changed (the music gone).
-    setTimeout(() => this.look(), 300)
-    const r = await reply
-    if (!r) return { ok: false, message: `Lumen on “${lumen.name}” didn’t answer.` }
-    return { ok: r.ok, message: r.message, lumen: lumen.name }
+    this.send({ app: APP, v: 1, ...body, id }, to, true)
+    return reply
   }
 
   /** The Lumen the boxes use: one that lets Player play, else any, the most recently heard first. */
@@ -180,7 +308,8 @@ export class LumenLink {
       }
     }
     if (changed) this.emit()
-    const hello = { app: APP, v: 1, cmd: 'hello' }
+    // Player's id isn't a secret: Lumen says whether it knows it (paired), for the boxes.
+    const hello = { app: APP, v: 1, cmd: 'hello', player: this.saved.player }
     // Lumen on this computer, then on the network.
     this.send(hello, '127.0.0.1', true)
     this.round = { sent: 0, failed: 0, done: 0 }
@@ -216,10 +345,18 @@ export class LumenLink {
         logo: typeof (m.details as { logo?: unknown } | undefined)?.logo === 'string' ? (m.details as { logo: string }).logo : null,
         can: m.can && typeof m.can === 'object' ? (m.can as Partial<Record<LumenWhat, string | null>>) : null,
         seen: Date.now(),
+        id: typeof m.id === 'string' ? m.id : null,
+        pairing: m.pairing === true,
+        // Paired when Lumen knows this Player and Player still has its token; on this computer none is
+        // needed (it answers on 127.0.0.1 as well, so either answer will do).
+        paired:
+          loopback ||
+          (m.paired === true && typeof m.id === 'string' && !!this.saved.tokens[m.id]) ||
+          (!!prev && prev.paired && Date.now() - prev.local < GONE_MS),
       })
       this.emit()
-    } else if (m.type === 'played' && typeof m.id === 'string') {
-      this.waiting.get(m.id)?.({ ok: m.ok === true, message: typeof m.message === 'string' ? m.message : null })
+    } else if ((m.type === 'played' || m.type === 'pair') && typeof m.id === 'string') {
+      this.waiting.get(m.id)?.(m)
       this.waiting.delete(m.id)
     }
   }
