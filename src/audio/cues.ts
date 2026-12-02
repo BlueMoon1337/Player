@@ -4,7 +4,7 @@
  * spoken by the desktop app (electron/cues.ts); this lays them out in time for a song.
  */
 import type { CueLanguage } from '../settings'
-import { cuts } from './arrangement'
+import { cuts, fadeOut } from './arrangement'
 import { countInBeats, meterMap } from './grid'
 import type { Song } from './types'
 
@@ -156,9 +156,14 @@ export function renderCues(
   const sr = first.sampleRate
   const buf = ctx.createBuffer(1, Math.max(1, Math.ceil(song.duration * sr)), sr)
   const data = buf.getChannelData(0)
+  // A section's Fade Out ends the song there: the section after it isn't announced, as its cue would
+  // be said over the fade for a section that never comes. (Later ones keep theirs, for playing on
+  // from past the fade, which then doesn't apply.)
+  const faded = fadeOut(song)
+  const afterFade = faded ? song.sections.findIndex((x, i) => i > faded.index && !x.skip) : -1
   for (const [i, s] of song.sections.entries()) {
     // A cut section isn't heard, so it isn't announced.
-    if (s.skip) continue
+    if (s.skip || i === afterFade) continue
     const phrase = cuePhrase(s.name, lang)
     const sample = phrase ? samples.get(phrase) : undefined
     // No voice for its name (no recording, and no computer voice): no cue, and no count without it.
