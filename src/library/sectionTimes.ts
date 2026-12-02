@@ -204,14 +204,18 @@ export function forgetSectionTimes(songId: string) {
   save()
 }
 
-/** "Way Maker (Live)" and "way maker - live" are the same title. */
+/**
+ * "Way Maker (Live)" and "way maker - live" are the same title, as are "10,000 Reasons" and
+ * "10000 Reasons". Letters of any script count ("주님의 영광", "Слава").
+ */
 export function sameTitle(a: string, b: string): boolean {
   const norm = (t: string) =>
     t
       .toLowerCase()
       .normalize('NFKD')
       .replace(/[̀-ͯ]/g, '')
-      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(/(?<=\d)[,.'’](?=\d{3}\b)/g, '')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
       .trim()
   return norm(a) !== '' && norm(a) === norm(b)
 }
@@ -244,14 +248,18 @@ export function sectionsToText(sections: SavedSection[]): string {
  */
 const CLOCK = /(?<![\d:.])(\d{1,3}:\d{1,2}(?:[:.]\d{1,3})?)(?![\d:])/g
 
+/** A name in quotes, as a spreadsheet's CSV writes it: "Verse 1" → Verse 1. */
+const unquote = (name: string) => name.replace(/^["“”](.*)["“”]$/, '$1').trim()
+
 export function parseSectionsText(text: string): SavedSection[] {
   const time = String.raw`(\d{1,3}:\d{1,2}(?:[:.]\d{1,3})?|\d+(?:\.\d+)?s?)`
-  const before = new RegExp(String.raw`^${time}\s*(?:[-–—:|\t]\s*|\s+)(.+)$`)
+  const before = new RegExp(String.raw`^${time}\s*(?:[-–—:|\t,;]\s*|\s+)(.+)$`)
   // After a name, a bare number is part of it ("Chorus 2"), unless it has a decimal point or "s".
   const timeAfter = String.raw`(\d{1,3}:\d{1,2}(?:[:.]\d{1,3})?|\d+\.\d+s?|\d+s)`
-  const after = new RegExp(String.raw`^(.+?)\s*(?:[-–—:|@\t]\s*|\s+)${timeAfter}$`)
+  const after = new RegExp(String.raw`^(.+?)\s*(?:[-–—:|@\t,;]\s*|\s+)${timeAfter}$`)
   const out: SavedSection[] = []
-  for (const raw of text.split(/\r?\n/)) {
+  // Lines end in \n, \r\n or (from some older Mac apps) \r alone.
+  for (const raw of text.split(/\r\n?|\n/)) {
     // Bullets and list numbers ("-", "•", "3.", "3)") aren't part of it.
     const line = raw.replace(/^\s*(?:[-*•]|\d{1,2}[.)](?=\s))\s*/, '').trim()
     if (!line) continue
@@ -265,8 +273,11 @@ export function parseSectionsText(text: string): SavedSection[] {
       name = line
         .replace(CLOCK, ' ')
         .replace(/^\s*\d{1,2}[.)]?\s+(?=\S)/, '')
-        .replace(/^[\s:–—|@\t-]+|[\s:–—|@\t-]+$/g, '')
+        // Punctuation left on its own where a time was: "Intro - 0:00." → "Intro".
+        .replace(/(^|\s)[.,;]+(?=\s|$)/g, ' ')
+        .replace(/^[\s:–—|@\t,;-]+|[\s:–—|@\t,;-]+$/g, '')
         .replace(/\s+/g, ' ')
+      name = unquote(name)
       if (t !== null && name) out.push({ name: name.slice(0, 60), start: t })
       continue
     }
@@ -279,7 +290,7 @@ export function parseSectionsText(text: string): SavedSection[] {
       t = parseStart(m[2].replace(/s$/, ''))
       name = m[1]
     }
-    name = name.replace(/[\s:–—|-]+$/, '').trim()
+    name = unquote(name.replace(/[\s:–—|,;-]+$/, '').trim())
     if (t !== null && name) out.push({ name: name.slice(0, 60), start: t })
   }
   return out.sort((a, b) => a.start - b.start)
