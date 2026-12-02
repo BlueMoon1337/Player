@@ -7,9 +7,24 @@ import type { Engine } from '../audio/engine'
 import { FADE_DEFAULT, FADE_MAX, FADE_MIN, fadeOut, hasCuts, heardLength, playedLength, toHeard, toSong } from '../audio/arrangement'
 import { nearestBar } from '../audio/grid'
 import { type Song, colorOf, sectionEnd, uid } from '../audio/types'
+import { formatStart, parseStart } from '../library/timeText'
 import { promptDialog, showContextMenu } from './Ask'
 import { sectionColorItems } from './sectionColorMenu'
 import { type SectionScope, ScopeBar } from './Timeline'
+import { type MenuEntry } from './Ask'
+import {
+  type SavedSection,
+  copyText,
+  matchesFor,
+  parseSectionsText,
+  pasteText,
+  savedSections,
+  savedTimesFor,
+  sectionsForSong,
+  sectionsToText,
+  useSectionTimes,
+} from '../library/sectionTimes'
+import { hasOwnSections } from '../library/store'
 
 const numbered = (name: string, n: number) => Array.from({ length: n }, (_, i) => `${name} ${i + 1}`)
 
@@ -40,24 +55,7 @@ export const SECTION_CHOICES = [
 
 const CUSTOM = '\u0000custom'
 
-/** "04:18:462", as MultiTracks writes a section's start. */
-export function formatStart(t: number): string {
-  const ms = Math.round(Math.max(0, t) * 1000)
-  const m = Math.floor(ms / 60000)
-  const s = Math.floor((ms % 60000) / 1000)
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}:${String(ms % 1000).padStart(3, '0')}`
-}
-
-/** "4:18:462", "4:18.5", "258.462" (seconds) → seconds; null if it isn't a time. */
-export function parseStart(text: string): number | null {
-  const t = text.trim()
-  const m = /^(\d{1,3}):(\d{1,2})(?:[:.](\d{1,3}))?$/.exec(t)
-  if (m) {
-    if (Number(m[2]) > 59) return null
-    return Number(m[1]) * 60 + Number(m[2]) + Number((m[3] ?? '0').padEnd(3, '0')) / 1000
-  }
-  return /^\d+(\.\d+)?$/.test(t) ? Number(t) : null
-}
+export { formatStart, parseStart }
 
 /** A start time you type into: applied when you leave the box or press Return. */
 export function StartField({ value, disabled, onCommit }: { value: number; disabled?: boolean; onCommit: (t: number) => boolean }) {
@@ -143,6 +141,65 @@ export function SongSections({
   const clash = (t: number, except?: string) => song.sections.some((s) => s.id !== except && Math.abs(s.start - t) < 0.05)
   const latest = song.duration - 0.1
   const fade = fadeOut(song)
+  const saved = useSectionTimes()
+  /** What Copy / Paste Times last did, shown by the buttons. */
+  const [clipNote, setClipNote] = useState<{ text: string; bad?: boolean } | null>(null)
+
+  // A song with no sections of its own, with times saved for it (or another song by its title).
+  const suggested = hasOwnSections(song) ? undefined : (savedTimesFor(song.id) ?? matchesFor(song)[0])
+
+  const copyTimes = async () => {
+    try {
+      await copyText(sectionsToText(savedSections(song.sections)))
+      setClipNote({ text: `Copied ${song.sections.length} section time${song.sections.length === 1 ? '' : 's'}` })
+    } catch (e) {
+      setClipNote({ text: `Couldn't copy: ${(e as Error).message}`, bad: true })
+    }
+  }
+
+  /** Replaces the sections with pasted (or saved) times; undoable. */
+  const applyTimes = (pasted: SavedSection[], from: string) => {
+    const { sections, dropped } = sectionsForSong(song, pasted)
+    if (!sections.length) {
+      setClipNote({ text: pasted.length ? `None of those times are within this song (${formatStart(song.duration).slice(0, 5)} long)` : `No section times found ${from}`, bad: true })
+      return
+    }
+    edit('Paste Section Times', () => {
+      song.sections = sections
+    })
+    setClipNote({
+      text: `Pasted ${sections.length} section${sections.length === 1 ? '' : 's'} ${from}${dropped ? ` · ${dropped} past the song's end or at the same time left out` : ''}`,
+    })
+  }
+
+  const pasteFromClipboard = async () => {
+    let text: string
+    try {
+      text = await pasteText()
+    } catch (e) {
+      setClipNote({ text: `Couldn't read the clipboard: ${(e as Error).message}`, bad: true })
+      return
+    }
+    applyTimes(parseSectionsText(text), 'from the clipboard')
+  }
+
+  const pasteMenu = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const savedItem = (x: (typeof saved)[number]) => ({
+      label: x.songId === song.id ? `${x.title} (saved for this song)` : x.artist ? `${x.title} · ${x.artist}` : x.title,
+      hint: `${x.sections.length} · ${formatStart(x.duration).slice(0, 5)}`,
+      onClick: () => applyTimes(x.sections, `from “${x.title}”`),
+    })
+    const own = savedTimesFor(song.id)
+    const matches = matchesFor(song)
+    const top = [...(own ? [own] : []), ...matches]
+    const others = saved.filter((x) => !top.includes(x)).slice(0, 40)
+    const items: MenuEntry[] = [{ label: 'From Clipboard', onClick: () => void pasteFromClipboard() }]
+    if (top.length) items.push('separator', ...top.map(savedItem))
+    if (others.length) items.push('separator', { label: top.length ? 'Other Saved Songs' : 'Saved Songs', submenu: others.map(savedItem) })
+    if (!saved.length) items.push('separator', { label: 'No saved section times yet', disabled: true })
+    const r = e.currentTarget.getBoundingClientRect()
+    showContextMenu({ clientX: r.left, clientY: r.bottom + 4, preventDefault() {} }, items)
+  }
 
   /** A new section halfway through the last one (on a bar), or at the playhead. */
   const add = (at?: number) => {
@@ -267,6 +324,27 @@ export function SongSections({
             </div>
           )
         })}
+      </div>
+      <div className="sec-actions sec-clip">
+        {clipNote ? (
+          <span className={`muted sec-clip-note ${clipNote.bad ? 'bad' : ''}`} role="status">
+            {clipNote.text}
+          </span>
+        ) : suggested ? (
+          <span className="sec-clip-note">
+            <button className="small primary" title={`${suggested.sections.length} sections, saved ${new Date(suggested.saved).toLocaleDateString()}`} onClick={() => applyTimes(suggested.sections, `from “${suggested.title}”`)}>
+              Use Saved Times{suggested.songId === song.id ? '' : ` from “${suggested.title}”`}
+            </button>
+          </span>
+        ) : (
+          <span className="muted sec-clip-note">Copy the times as text, or paste them from another song.</span>
+        )}
+        <button className="small" title="Copy the section times as text, a line each: “00:12:345 Verse 1”" onClick={() => void copyTimes()}>
+          Copy Times
+        </button>
+        <button className="small" title="Replace these sections with times from the clipboard or a saved song" onClick={pasteMenu}>
+          Paste Times ▾
+        </button>
       </div>
       <div className="sec-actions">
         {(hasCuts(song) || fade) && (

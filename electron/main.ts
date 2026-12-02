@@ -4,6 +4,7 @@ import {
   type MenuItemConstructorOptions,
   type Rectangle,
   app,
+  clipboard,
   dialog,
   ipcMain,
   net,
@@ -510,6 +511,14 @@ function registerIpc() {
   handle('library:restore', (id: unknown) => library.restoreSong(id as string))
   handle('library:save-state', (state: LibraryState) => library.saveState(state))
   handle('library:sizes', () => library.sizes())
+  handle('library:section-times', () => library.loadSectionTimes())
+  handle('library:save-section-times', (data: unknown) => library.saveSectionTimes(data))
+  // Plain text only, and not too much of it (a section list is a few hundred bytes).
+  handle('clipboard:read', async () => (await clipboard.readText()).slice(0, 100_000))
+  handle('clipboard:write', async (text: unknown) => {
+    if (typeof text !== 'string' || text.length > 100_000) throw new Error('Not text to copy')
+    await clipboard.writeText(text)
+  })
 
   // Export Player: the file is chosen here, in a save dialog, and only that file is written.
   let lastExport: string | null = null

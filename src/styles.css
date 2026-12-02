@@ -3489,3 +3489,19 @@ button.smap-btn:hover {
   color: var(--muted);
   font-size: 12px;
 }
+
+/* Song Settings ▸ Sections: Copy / Paste Times. */
+.sec-clip {
+  margin-bottom: 6px;
+}
+.sec-clip-note {
+  margin-right: auto;
+  font-size: 12px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sec-clip-note.bad {
+  color: var(--mute);
+}

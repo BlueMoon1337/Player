@@ -215,6 +215,31 @@ export class Library {
     await writeJsonAtomic(path.join(this.root, 'library.json'), { version: 2, ...clean })
   }
 
+  private get sectionTimesFile() {
+    return path.join(this.root, 'Section Times.json')
+  }
+
+  /** Section Times.json (the renderer checks each entry); null if there's none yet. */
+  async loadSectionTimes(): Promise<unknown> {
+    try {
+      return JSON.parse(await fs.readFile(this.sectionTimesFile, 'utf8'))
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null
+      // Unreadable: kept aside, so the next save doesn't lose it.
+      if (e instanceof SyntaxError) await fs.copyFile(this.sectionTimesFile, `${this.sectionTimesFile}.unreadable`).catch(() => {})
+      return null
+    }
+  }
+
+  async saveSectionTimes(data: unknown) {
+    const d = data as { version?: unknown; entries?: unknown } | null
+    if (!d || d.version !== 1 || !Array.isArray(d.entries)) throw new Error('Invalid section times')
+    const json = JSON.stringify({ version: 1, entries: d.entries })
+    if (json.length > 20_000_000) throw new Error('Too many section times to save')
+    await fs.mkdir(this.root, { recursive: true })
+    await writeJsonAtomic(this.sectionTimesFile, { version: 1, entries: d.entries })
+  }
+
   /** Deletes a song so that it can still be restored until the next launch. */
   async deleteSong(id: string) {
     const dest = path.join(this.trashDir, id)

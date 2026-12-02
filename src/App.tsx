@@ -38,6 +38,14 @@ import {
   flushLibrarySave,
   hasOwnSections,
 } from './library/store'
+import {
+  loadSectionTimes,
+  matchesFor,
+  onSectionTimesError,
+  recordSectionTimes,
+  savedTimesFor,
+  sectionsForSong,
+} from './library/sectionTimes'
 import { type MenuCommand, desktop } from './platform'
 import { useSettings } from './settings'
 import { prepareCue, renderCues, songCuePhrases } from './audio/cues'
@@ -436,7 +444,9 @@ export default function App() {
   // Load the library (from the library folder on desktop) and its setlists.
   useEffect(() => {
     onSaveError((text) => setNotice({ kind: 'error', text }))
+    onSectionTimesError((text) => setNotice({ kind: 'error', text }))
     loadLibrary().catch((e: Error) => setNotice({ kind: 'error', text: `Couldn't open the song library: ${e.message}` }))
+    void loadSectionTimes()
   }, [])
 
   // Settings ▸ General: the parts the audio engine applies.
@@ -651,6 +661,31 @@ export default function App() {
     setVersion((v) => v + 1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setlist])
+
+  // A song with no sections of its own is loaded, and Section Times has some for it (saved for it,
+  // or for another song with its title): offered once a session.
+  const offeredTimes = useRef(new Set<string>())
+  useEffect(() => {
+    const target = currentId ? lib.songs[currentId] : undefined
+    if (!target || hasOwnSections(target) || offeredTimes.current.has(target.id)) return
+    const match = savedTimesFor(target.id) ?? matchesFor(target)[0]
+    if (!match) return
+    offeredTimes.current.add(target.id)
+    const from = match.songId === target.id ? '' : ` from “${match.title}”${match.artist ? ` (${match.artist})` : ''}`
+    setNotice({
+      kind: 'info',
+      text: `“${target.title}” has no sections. Section times${from} are saved: ${match.sections.map((s) => s.name).join(', ')}.`,
+      action: {
+        label: 'Use Saved Sections',
+        run: () =>
+          editInScope(target, 'Use Saved Sections', () => {
+            const { sections } = sectionsForSong(target, match.sections)
+            if (sections.length) target.sections = sections
+          }),
+      },
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentId])
 
   // No song is loaded at startup: Player opens ready, and reads a song's stems (gigabytes, for a
   // long MultiTracks song) only once one is chosen.
@@ -983,6 +1018,11 @@ export default function App() {
         }
         setVersion((v) => v + 1)
         songChanged()
+        // A song that came without sections: the ones it's given are kept in Section Times, for
+        // when it (or another version of it) is imported again. Going back to none keeps them.
+        if ((unmarked.current.has(changed.id) || savedTimesFor(changed.id)) && hasOwnSections({ ...changed, librarySections: undefined })) {
+          recordSectionTimes(changed, changed.sections)
+        }
         if (!desktop || changed.source !== 'library') return
         const pending = saveTimers.current.get(changed.id)
         if (pending) window.clearTimeout(pending.timer)

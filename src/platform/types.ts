@@ -305,6 +305,14 @@ export interface DesktopAPI {
     sizes(): Promise<Record<string, number>>
     /** Opens the library folder, or a song's folder, in the file manager. */
     reveal(songId?: string): Promise<void>
+    /** "Section Times.json" in the library folder (see src/library/sectionTimes.ts); null if none. */
+    loadSectionTimes(): Promise<unknown>
+    saveSectionTimes(data: { version: 1; entries: unknown[] }): Promise<void>
+  }
+  /** The system clipboard, as plain text. */
+  clipboard: {
+    readText(): Promise<string>
+    writeText(text: string): Promise<void>
   }
   cues: {
     /** Makes spoken cues in a language's voice; resolves to each phrase's file (see cueUrl). */

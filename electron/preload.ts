@@ -21,6 +21,12 @@ const api: DesktopAPI = {
     saveState: (state) => ipcRenderer.invoke('library:save-state', state),
     sizes: () => ipcRenderer.invoke('library:sizes'),
     reveal: (songId) => ipcRenderer.invoke('library:reveal', songId),
+    loadSectionTimes: () => ipcRenderer.invoke('library:section-times'),
+    saveSectionTimes: (data) => ipcRenderer.invoke('library:save-section-times', data),
+  },
+  clipboard: {
+    readText: () => ipcRenderer.invoke('clipboard:read'),
+    writeText: (text) => ipcRenderer.invoke('clipboard:write', text),
   },
   cues: {
     render: (lang, phrases) => ipcRenderer.invoke('cues:render', lang, phrases),
