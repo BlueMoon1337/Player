@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { type Engine, type EngineState, type GroupSettings, type LoopMode, type Side, faderToDb, sideKey } from '../audio/engine'
+import { type Engine, type EngineState, type GroupSettings, type LoopMode, type Side, busSideKey, faderToDb, sideKey } from '../audio/engine'
 import { beatAt } from '../audio/grid'
 import { PAD_SOUNDS, type ImportedPad, type PadPlayer } from '../audio/pad'
 import { type BusId, TRACK_BUSES, autoPanOutput, busName, defaultTrackBus } from '../audio/routing'
@@ -236,8 +236,8 @@ export function Mixer(p: Props) {
   /** What a channel does when not put on a side itself: as its bus is put, else as usual. */
   const usualFor = (c: EngineState['channels'][number]) => {
     const busId: BusId = c.id === 'click' ? 'click' : c.id === 'cues' ? 'guide' : (c.busGroup ?? 'aux')
-    const busSide = c.group === 'stem' ? (settings.faderSides[`bus:${busId}`] as Side | undefined) : undefined
-    return busSide ? `As Its Bus (${sideName(busSide)})` : usualForBus(busId)
+    const busSide = c.group === 'stem' || c.id === 'cues' ? (settings.faderSides[busSideKey(busId)] as Side | undefined) : undefined
+    return busSide ? `${c.id === 'cues' ? 'As the Guide Bus' : 'As Its Bus'} (${sideName(busSide)})` : usualForBus(busId)
   }
 
   /** A bus's name, as in Settings ▸ Buses (every song). */

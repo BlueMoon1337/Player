@@ -143,6 +143,9 @@ export const sideKey = (c: { group: 'click' | 'stem'; id: string; name: string }
   // A song's own click stem (its Click Track) is a track: by its name, like the others.
   CLICK_CHANNELS.some((x) => x.id === c.id) ? `@${c.id}` : c.name
 
+/** A bus's side setting: the Click bus is the Click's fader, so it's the Click's. */
+export const busSideKey = (bus: string) => (bus === 'click' ? '@click' : `bus:${bus}`)
+
 const MIX_KEY = 'player.mix.v1'
 const OUTPUT_KEY = 'player.output.v1'
 
@@ -351,10 +354,14 @@ export class Engine {
     return v === 'L' || v === 'R' ? v : null
   }
 
-  /** A channel's side: its own, else its bus's (a track); null to go as usual. */
+  /**
+   * A channel's side: its own, else its bus's (a track's bus; the Cue goes with the Guide bus);
+   * null to go as usual.
+   */
   private sideOf(ch: Channel): Side | null {
     if (ch.group === 'click' && ch.id !== 'click' && ch.id !== 'cues') return null
-    return this.sideSetting(sideKey(ch)) ?? (ch.group === 'stem' && ch.busGroup ? this.sideSetting(`bus:${ch.busGroup}`) : null)
+    const bus = ch.id === 'cues' ? 'guide' : ch.group === 'stem' ? ch.busGroup : null
+    return this.sideSetting(sideKey(ch)) ?? (bus ? this.sideSetting(busSideKey(bus)) : null)
   }
 
   /** A bus's output, with its side when Auto Pan is splitting the outputs. */
