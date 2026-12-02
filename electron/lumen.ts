@@ -93,7 +93,8 @@ export class LumenLink {
   private stopped = false
   private timer: NodeJS.Timeout | null = null
   private found = new Map<string, Found>()
-  private waiting = new Map<string, (reply: Record<string, unknown>) => void>()
+  /** Requests waiting for their answer, by id: only an answer from where it was sent counts. */
+  private waiting = new Map<string, { to: string; done: (reply: Record<string, unknown>) => void }>()
   private blocked = false
   /** The network questions of the current look, and how many failed: blocked if all of them do. */
   private round = { sent: 0, failed: 0, done: 0 }
@@ -115,7 +116,7 @@ export class LumenLink {
       const data = JSON.parse(fs.readFileSync(this.file, 'utf8')) as Partial<Saved>
       if (typeof data.player === 'string' && data.player) {
         const tokens: Record<string, string> = {}
-        for (const [k, v] of Object.entries(data.tokens ?? {})) if (typeof v === 'string') tokens[k] = v
+        for (const [k, v] of Object.entries(data.tokens ?? {})) if (typeof v === 'string' && v) tokens[k] = v
         return { player: data.player, tokens }
       }
     } catch {
@@ -124,6 +125,11 @@ export class LumenLink {
     const fresh = { player: randomUUID(), tokens: {} }
     this.write(fresh)
     return fresh
+  }
+
+  /** The token kept for a Lumen (only a real entry: an id like "constructor" isn't one). */
+  private tokenFor(id: string): string | undefined {
+    return Object.prototype.hasOwnProperty.call(this.saved.tokens, id) ? this.saved.tokens[id] : undefined
   }
 
   private write(saved: Saved) {
@@ -211,14 +217,14 @@ export class LumenLink {
       lumen = this.chosen()
     }
     if (!lumen) return { ok: false, message: 'Lumen wasn’t found on the network. Check it’s open, on the same network, and allowed to use it.' }
-    const token = lumen.id ? this.saved.tokens[lumen.id] : undefined
+    const token = lumen.id ? this.tokenFor(lumen.id) : undefined
     const r = await this.ask(lumen, { cmd: 'play', what, ...(seconds !== undefined ? { seconds } : {}), ...(token ? { token } : {}) })
     // Lumen only answers: ask again straight away, so the boxes show what's changed (the music gone).
     setTimeout(() => this.look(), 300)
     if (!r) return { ok: false, message: `Lumen on “${lumen.name}” didn’t answer.` }
     if (r.pair === true) {
       // Not paired (or removed in Lumen): the box offers pairing.
-      if (lumen.id && this.saved.tokens[lumen.id]) {
+      if (lumen.id && this.tokenFor(lumen.id)) {
         delete this.saved.tokens[lumen.id]
         this.write(this.saved)
       }
@@ -246,8 +252,9 @@ export class LumenLink {
     if (r.type !== 'pair') {
       return { ok: false, askCode: false, message: `Lumen on “${lumen.name}” can’t pair: update it to 1.0.22 or later.`, lumen: lumen.name }
     }
-    const id = typeof r.lumen === 'string' ? r.lumen : lumen.id
-    if (r.ok === true && typeof r.token === 'string' && id) {
+    // Kept by the id the Lumen asked gave in its hellos; one it didn't give (1.0.22 always does) by its answer's.
+    const id = lumen.id ?? (typeof r.lumen === 'string' ? r.lumen : null)
+    if (r.ok === true && typeof r.token === 'string' && r.token && id) {
       this.saved.tokens[id] = r.token
       this.write(this.saved)
       lumen.paired = true
@@ -265,7 +272,7 @@ export class LumenLink {
   /** Forgets the token for the Lumen the boxes use (it's removed in Lumen's Settings ▸ Player too). */
   forget() {
     const lumen = this.chosen()
-    if (!lumen?.id || !this.saved.tokens[lumen.id]) return
+    if (!lumen?.id || !this.tokenFor(lumen.id)) return
     delete this.saved.tokens[lumen.id]
     this.write(this.saved)
     lumen.paired = false
@@ -274,20 +281,24 @@ export class LumenLink {
 
   /** Sends one request to a Lumen and waits for its answer (null when none comes). */
   private async ask(lumen: Found, body: Record<string, unknown>): Promise<Record<string, unknown> | null> {
-    const id = `${process.pid}-${++this.seq}`
+    // Not guessable, so something else on the network can't answer in Lumen's place.
+    const id = `${++this.seq}-${randomUUID()}`
+    // Lumen on this computer is asked on 127.0.0.1, which keeps working when the network changes
+    // (Wi-Fi drops, a new address) and is never blocked by macOS.
+    const to = Date.now() - lumen.local < GONE_MS ? '127.0.0.1' : lumen.address
     const reply = new Promise<Record<string, unknown> | null>((resolve) => {
       const t = setTimeout(() => {
         this.waiting.delete(id)
         resolve(null)
       }, REPLY_MS)
-      this.waiting.set(id, (r) => {
-        clearTimeout(t)
-        resolve(r)
+      this.waiting.set(id, {
+        to,
+        done: (r) => {
+          clearTimeout(t)
+          resolve(r)
+        },
       })
     })
-    // Lumen on this computer is asked on 127.0.0.1, which keeps working when the network changes
-    // (Wi-Fi drops, a new address) and is never blocked by macOS.
-    const to = Date.now() - lumen.local < GONE_MS ? '127.0.0.1' : lumen.address
     this.send({ app: APP, v: 1, ...body, id }, to, true)
     return reply
   }
@@ -351,13 +362,16 @@ export class LumenLink {
         // needed (it answers on 127.0.0.1 as well, so either answer will do).
         paired:
           loopback ||
-          (m.paired === true && typeof m.id === 'string' && !!this.saved.tokens[m.id]) ||
+          (m.paired === true && typeof m.id === 'string' && !!this.tokenFor(m.id)) ||
           (!!prev && prev.paired && Date.now() - prev.local < GONE_MS),
       })
       this.emit()
     } else if ((m.type === 'played' || m.type === 'pair') && typeof m.id === 'string') {
-      this.waiting.get(m.id)?.(m)
+      // An answer counts only from the Lumen that was asked.
+      const w = this.waiting.get(m.id)
+      if (!w || w.to !== from) return
       this.waiting.delete(m.id)
+      w.done(m)
     }
   }
 
