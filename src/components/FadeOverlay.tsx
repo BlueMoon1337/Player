@@ -11,7 +11,8 @@ import { getSettings } from '../settings'
 
 /** "-0:15.5": how long before the end the fade starts. */
 export function fadeLabel(seconds: number) {
-  const t = Math.max(0, seconds)
+  // Rounded first, so 59.96 s reads -1:00.0, not -0:60.0.
+  const t = Math.round(Math.max(0, seconds) * 10) / 10
   const m = Math.floor(t / 60)
   const s = t - m * 60
   return `-${m}:${s.toFixed(1).padStart(4, '0')}`
