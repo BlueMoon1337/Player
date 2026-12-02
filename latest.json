@@ -1,11 +1,11 @@
 {
-  "version": "1.4.20",
-  "notes": "- Mac: a window reopened from the Dock saves its last edits when it closes\n- Mixer: a renamed or sided track follows its name however a song writes it\n- Escape closes an open menu only; Update never saves an empty song\n- Song Settings > Sections: saved times that fit, and none lost to an empty song\n- Mixer: tracks named like built-in names no longer break it\n- Library: an unreadable setlists file is no longer replaced\n- Section Times: offer only saved times that fit the song\n- Mixer: a fader on one side plays at the same level with or without Auto Pan\n- Section Times: paste from spreadsheets and match titles in any script\n- Setlists window: Enter and Space work on its rows and buttons\n- Library: one malformed song.json no longer stops the library opening\n- Mixer: moving a fader no longer rereads and rewrites every song's mix\n- Renamed tracks in Song Settings > Click; notice edits follow the current scope; web clipboard\n- Left / Right: the Click bus and the Guide bus carry their side to their tracks and the Cue\n- Mixer fixes: click stem renames carry over, side badge only on pairs, Master name aligned",
-  "date": "2026-12-02T02:56:28.501Z",
+  "version": "1.4.21",
+  "notes": "- Lumen: pair with Lumen on another computer",
+  "date": "2026-12-02T03:35:16.295Z",
   "interface": {
-    "file": "Player-1.4.20-update.zip",
-    "sha512": "12dc9a96bc64b753b05287401eff909ca18076f647708e557f56a7b7b584503a19a5b7114db11e5d40c524e89446abc5b08a80d17d582ff8fefb0c18484cb9e8",
+    "file": "Player-1.4.21-update.zip",
+    "sha512": "3ffae4369567679ad9a861a9e7e7f52bc6f0b8f2fc470f4da83fac2e4ee6cceb85e68bbb73ebb2c2de49ed1676b225d6f3d101a3f7c9ff3c9326beca168f41fb",
     "electron": "44.7.0",
-    "signature": "sgMbFd1SLKGDsPfFg3AtXeb6k8Fe4C3lGDE/Hj3gTYW4xz4+GHbHhBeJKodJrmE6P86Xb9zXUoIlqrVhfJC4CA=="
+    "signature": "sY7bgCQPZ6OnzUrQg9i5JfP/rdvMjUg0CrcBO8I7tHMmKLie7i2Vz6sOW1zDKCt2ZxykET6g7390CdM1hb8PAw=="
   }
 }
