@@ -17,7 +17,9 @@ export interface SongName {
 /** "Goodness of God-Victory-Ab-63.00bpm" → Goodness of God, Victory, Ab, 63. */
 export function parseSongName(raw: string): SongName {
   const name = raw.replace(/\.zip$/i, '').trim()
-  const m = /^(.+?)-(.+)-([A-G](?:#|b)?m?)-(\d+(?:\.\d+)?)\s*bpm$/i.exec(name)
+  // Downloaded twice ("… (1).zip") or copied in the Finder ("… copy", "… copy 2"): the same song.
+  const plain = name.replace(/\s+(\(\d+\)|copy(\s+\d+)?)$/i, '')
+  const m = /^(.+?)-(.+)-([A-G](?:#|b)?m?)-(\d+(?:\.\d+)?)\s*bpm$/i.exec(plain)
   if (!m) return { title: name }
   const bpm = Number(m[4])
   return {
