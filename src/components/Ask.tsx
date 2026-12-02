@@ -62,6 +62,9 @@ export const promptDialog = (options: PromptOptions) => ask('prompt', options)
 /** Whether a question is open (keys belong to it, not to the shortcuts). */
 export const isAsking = () => pending !== null
 
+/** A context menu is open: its keys (Escape) are its own, not the window's behind it. */
+export const isMenuOpen = () => openMenu !== null
+
 /** Renders the open question. Mount once. */
 export function AskHost() {
   const p = useSyncExternalStore(
@@ -197,6 +200,8 @@ export function ContextMenuHost() {
     const close = (e: Event) => {
       if (e instanceof KeyboardEvent && e.key !== 'Escape') return
       if (e.type === 'pointerdown' && ref.current?.contains(e.target as Node)) return
+      // Escape closes the menu only, not the window or dialog it was opened in.
+      if (e instanceof KeyboardEvent) e.stopImmediatePropagation()
       setMenu(null)
     }
     window.addEventListener('pointerdown', close, true)

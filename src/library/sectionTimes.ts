@@ -191,10 +191,15 @@ export function recordSectionTimes(song: Song, sections: Section[] = song.sectio
   save()
 }
 
-/** Whether a song's sections are other than the times saved for it (none saved: false). */
+/**
+ * Whether a song's sections are other than the times saved for it, and could replace them (none
+ * saved: false). A song taken back to no sections (just the "Song" an import gives) doesn't count:
+ * updating from it would lose the saved times.
+ */
 export function differsFromSaved(song: Song, sections: Section[] = song.sections): boolean {
   const entry = savedTimesFor(song.id)
-  return !!entry && JSON.stringify(savedSections(sections)) !== JSON.stringify(entry.sections)
+  const none = !sections.length || (sections.length === 1 && /^(song|start)$/i.test(sections[0].name.trim()))
+  return !!entry && !none && JSON.stringify(savedSections(sections)) !== JSON.stringify(entry.sections)
 }
 
 export function forgetSectionTimes(songId: string) {

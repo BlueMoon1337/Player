@@ -5,6 +5,7 @@ import { SongSections } from './SongSections'
 import { SongTempos, SongTimeSignatures, TIME_SIGNATURES } from './SongTiming'
 import type { SectionScope } from './Timeline'
 import { entryOf, useSettings } from '../settings'
+import { isMenuOpen } from './Ask'
 
 /** The audio output devices, kept up to date as they come and go. */
 export function useAudioDevices() {
@@ -229,7 +230,7 @@ export function SongSettingsDialog({
   const [tab, setTab] = useState(initialTab)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('.ask-backdrop')) onClose()
+      if (e.key === 'Escape' && !document.querySelector('.ask-backdrop') && !isMenuOpen()) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

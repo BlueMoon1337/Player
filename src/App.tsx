@@ -5,7 +5,7 @@ import { type ImportedPad, PAD_SOUNDS, PadPlayer } from './audio/pad'
 import { computePeaks } from './audio/peaks'
 import { renderDemoStems } from './audio/synth'
 import { type Song, keyRoot, sectionIndexAt } from './audio/types'
-import { AskHost, ContextMenuHost, alertDialog, confirmDelete, isAsking } from './components/Ask'
+import { AskHost, ContextMenuHost, alertDialog, confirmDelete, isAsking, isMenuOpen } from './components/Ask'
 import { ConsoleLinkHost, ConsoleWatcher } from './components/ConsoleButton'
 import { type LowerView, Mixer } from './components/Mixer'
 import { SongSettingsDialog, type SongTab } from './components/Panels'
@@ -927,7 +927,7 @@ export default function App() {
   // Keyboard shortcuts.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isAsking()) return
+      if (isAsking() || isMenuOpen()) return
       const t = e.target as HTMLElement
       const mod = e.metaKey || e.ctrlKey
       // Undo / redo, also with the Setlists window open, where deleting happens. (The desktop

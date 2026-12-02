@@ -5,7 +5,7 @@ import type { ConsoleTarget, ExportFormat } from '../platform/types'
 import { type ClickSound, type CueLanguage, setSetting, useSettings } from '../settings'
 import { useAudioDevices } from './Panels'
 import { BusesTab, TracksTab } from './RoutingTabs'
-import { confirmDialog } from './Ask'
+import { confirmDialog, isMenuOpen } from './Ask'
 import { modelName, pickConsoleStrip, targetLabel, useConsoleState } from './ConsoleButton'
 import { useLumenState } from './LumenBoxes'
 
@@ -327,7 +327,7 @@ export function SettingsDialog(p: Props) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || document.querySelector('.ask-backdrop')) return
+      if (e.key !== 'Escape' || document.querySelector('.ask-backdrop') || isMenuOpen()) return
       e.stopPropagation()
       p.onClose()
     }

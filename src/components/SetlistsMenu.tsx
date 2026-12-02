@@ -24,7 +24,7 @@ import {
 } from '../library/store'
 import { differsFromSaved, recordSectionTimes, savedTimesFor, useSectionTimes } from '../library/sectionTimes'
 import { SectionTimesView } from './SectionTimesView'
-import { type MenuEntry, confirmDelete, isAsking, promptDialog, showContextMenu } from './Ask'
+import { type MenuEntry, confirmDelete, isAsking, isMenuOpen, promptDialog, showContextMenu } from './Ask'
 import { coverFallback } from '../audio/synth'
 
 interface Props {
@@ -202,6 +202,7 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
   // Keys: Delete removes the selection, arrows move it, Return loads, Escape closes.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isMenuOpen()) return
       if (isAsking() || (e.target as HTMLElement).closest('input, textarea, select')) {
         if (e.key === 'Escape' && (e.target as HTMLElement).closest('input')) (e.target as HTMLElement).blur()
         return
