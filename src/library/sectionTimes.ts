@@ -286,6 +286,8 @@ export function parseSectionsText(text: string): SavedSection[] {
       t = parseStart(clock[0][1])
       name = line
         .replace(CLOCK, ' ')
+        // Brackets the time was in: "[0:20] Verse 1", "Verse 1 (0:20)".
+        .replace(/[([{]\s*[)\]}]/g, ' ')
         .replace(/^\s*\d{1,2}[.)]?\s+(?=\S)/, '')
         // Punctuation left on its own where a time was: "Intro - 0:00." → "Intro".
         .replace(/(^|\s)[.,;]+(?=\s|$)/g, ' ')
