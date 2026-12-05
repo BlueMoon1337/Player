@@ -1,11 +1,11 @@
 {
-  "version": "1.4.24",
-  "notes": "- Setlists: a song that can't be read at launch keeps its place\n- A window that fails to draw says so, and can still stop the music\n- Settings: a click sound or cue language this version doesn't know is reset\n- Library sizes: 999.6 MB reads 1.0 GB, not 1000 MB\n- Fade handle: reads -1:00.0, not -0:60.0, near a minute\n- Song map: Move Start to Playhead can't stack two sections\n- Library: an import that never finished doesn't keep its stems forever\n- Shortcuts: a key held down acts once",
-  "date": "2026-12-02T13:43:45.137Z",
+  "version": "1.4.25",
+  "notes": "- Console faders: right of the Master\n- Console faders: up to three X32 strips left of the Master",
+  "date": "2026-12-05T04:10:18.046Z",
   "interface": {
-    "file": "Player-1.4.24-update.zip",
-    "sha512": "fb03d6c4384bf73922c13952b39fab3d9db4b5809a4066b005f98c7df35a523d3d9f2233032ef2a34e283a7f8c0eb914e18d4e8509f361968e97b51e671f107f",
+    "file": "Player-1.4.25-update.zip",
+    "sha512": "fff72b0c2c745a81e6d82bff6a35634473c5b2555a313e0cf0eaceea403d255da39b0553161c2034b3472a954ceb4ca395c75ee29d0f51720593caec8bad0de0",
     "electron": "44.7.0",
-    "signature": "3qg63ETudgNhHVdkGlb4WbqSltAbFpaB1fYyc5XRj0rjjw4SvaAzBfAQouINh2PbsHgPwfuRHTa7WE6mGce+Bw=="
+    "signature": "9irAUGS3kq54LheBLArvF3oYsktqfZ3CH8CfS6H1Kg87Qy2Row7yDm0DneuQywTYz19Gp0FX9b6/cKM5r6DQAg=="
   }
 }
