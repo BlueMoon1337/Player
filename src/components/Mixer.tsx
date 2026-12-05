@@ -198,9 +198,9 @@ function FadeName({ text }: { text: string }) {
 }
 
 /**
- * The console faders, left of the Master: up to three strips on the linked X32, each moving and
+ * The console faders, right of the Master: up to three strips on the linked X32, each moving and
  * muting its strip there. Only while that console is on the network; otherwise nothing, and the
- * Master sits where it always has.
+ * Master sits where it always has, at the right edge.
  */
 function ConsoleFaders({ s }: { s: ConsoleState }) {
   const f = s.faders
@@ -703,7 +703,6 @@ export function Mixer(p: Props) {
         {loopButton('once', 'Repeat this section once', <LoopOnceIcon />)}
         {loopButton('forever', 'Repeat this section until turned off', <LoopForeverIcon />)}
       </div>
-      {consoleState && <ConsoleFaders s={consoleState} />}
       <div
         className="strip master"
         // Right-click the Master strip to set up the console faders (desktop only).
@@ -742,6 +741,7 @@ export function Mixer(p: Props) {
         </div>
         <div className="strip-name static">Master</div>
       </div>
+      {consoleState && <ConsoleFaders s={consoleState} />}
     </div>
   )
 }

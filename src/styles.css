@@ -958,7 +958,7 @@ button.small {
   width: 4px;
 }
 
-/* The console faders: up to three strips on an X32, left of the Master. Only there while it's on the network. */
+/* The console faders: up to three strips on an X32, right of the Master. Only there while it's on the network. */
 .console-faders {
   display: flex;
   flex: none;

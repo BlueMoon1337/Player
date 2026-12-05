@@ -4,7 +4,7 @@ import { type ConsoleState, type ConsoleStrip, type ConsoleTarget, MAX_CONSOLE_F
 import { type MenuEntry, confirmDialog, isAsking } from './Ask'
 
 /*
- * The console faders, left of the Master: up to three channels, buses or DCA groups on a
+ * The console faders, right of the Master: up to three channels, buses or DCA groups on a
  * Behringer / Midas X32 found on the local network, each with its fader and mute (the main process
  * does the talking; see electron/console.ts; the strips are drawn in Mixer.tsx). With nothing
  * linked, or the console not on the network, there are none and the Master strip looks as it
