@@ -99,8 +99,9 @@ const api: DesktopAPI = {
       }
     },
     strips: (name) => ipcRenderer.invoke('console:strips', name),
-    link: (name, target) => ipcRenderer.invoke('console:link', name, target),
-    setMuted: (muted) => ipcRenderer.invoke('console:set-muted', muted),
+    link: (name, targets) => ipcRenderer.invoke('console:link', name, targets),
+    setMuted: (index, muted) => ipcRenderer.invoke('console:set-muted', index, muted),
+    setLevel: (index, level) => ipcRenderer.invoke('console:set-level', index, level),
     search: () => ipcRenderer.invoke('console:search'),
     forget: (name) => ipcRenderer.invoke('console:forget', name),
   },

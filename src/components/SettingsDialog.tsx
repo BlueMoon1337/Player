@@ -1,12 +1,12 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import type { Engine, EngineState, JumpMode } from '../audio/engine'
 import { desktop } from '../platform'
-import type { ConsoleTarget, ExportFormat } from '../platform/types'
+import { type ConsoleTarget, type ExportFormat, MAX_CONSOLE_FADERS } from '../platform/types'
 import { type ClickSound, type CueLanguage, setSetting, useSettings } from '../settings'
 import { useAudioDevices } from './Panels'
 import { BusesTab, TracksTab } from './RoutingTabs'
 import { confirmDialog, isMenuOpen } from './Ask'
-import { modelName, pickConsoleStrip, targetLabel, useConsoleState } from './ConsoleButton'
+import { modelName, pickConsoleStrips, targetLabel, useConsoleState } from './ConsoleFaders'
 import { pairWithLumen, useLumenState } from './LumenBoxes'
 
 export type SettingsTab = 'general' | 'tracks' | 'buses' | 'console' | 'about'
@@ -211,65 +211,69 @@ function LumenColumn() {
 }
 
 /**
- * Settings ▸ Connections: the console button above the Master fader (what it mutes, on which console,
- * and whether it's there now) and the consoles Player remembers. The same as right-clicking the
- * button or the Master strip, laid out.
+ * Settings ▸ Connections: the console faders beside the Master (which strips, on which console,
+ * and whether it's there now) and the consoles Player remembers. The same as right-clicking a
+ * console fader or the Master strip, laid out.
  */
 function ConsoleTab() {
   const s = useConsoleState()
   const [error, setError] = useState<string | null>(null)
   if (!s) return null
-  const b = s.button
+  const f = s.faders
   const online = (name: string) => s.online.includes(name)
-  const run = (f: () => Promise<unknown>) => {
+  const run = (fn: () => Promise<unknown>) => {
     setError(null)
-    f().catch((e: Error) => setError(e.message))
+    fn().catch((e: Error) => setError(e.message))
   }
-  const setUp = (name: string | null, current: ConsoleTarget | null) =>
+  const setUp = (name: string | null, current: ConsoleTarget[]) =>
     run(async () => {
-      const picked = await pickConsoleStrip(name, current)
-      if (picked) await desktop!.console.link(picked.name, picked.target)
+      const picked = await pickConsoleStrips(name, current)
+      if (picked) await desktop!.console.link(picked.name, picked.targets)
     })
-  const buttonName = b ? b.label || targetLabel(b.target) : ''
-  const known = b ? s.consoles.find((c) => c.name === b.console) : undefined
-  const state = !b
+  const known = f ? s.consoles.find((c) => c.name === f.console) : undefined
+  const names = f
+    ? f.strips.map((x) => (x.label ? `${x.label} (${targetLabel(x.target)})` : targetLabel(x.target))).join(', ')
+    : ''
+  const state = !f
     ? null
-    : !b.online
+    : !f.online
       ? s.blocked
         ? 'macOS is blocking Player from the local network: allow Player in System Settings ▸ Privacy & Security ▸ Local Network.'
-        : `${b.console} isn’t on the network now, so the button is greyed out. It comes back when the console does.`
-      : b.muted === null
-        ? `Asking ${b.console}…`
-        : `It’s ${b.muted ? 'muted' : 'on'} at the console now.`
+        : `${f.console} isn’t on the network now, so the faders are hidden. They come back when the console does.`
+      : 'They’re beside the Master now.'
   return (
     <div className="set-columns">
       <div className="set-col">
         <div className="set-section-title">Console</div>
         <Row
-          title="Console Button"
+          title="Console Faders"
           desc={
-            b ? (
+            f ? (
               <>
-                Mutes and unmutes <b>{buttonName}</b>
-                {b.label ? ` (${targetLabel(b.target)})` : ''} on {modelName(known?.model ?? '')} “{b.console}”. {state}
+                {f.strips.length === 1 ? 'A fader' : `${f.strips.length} faders`} for <b>{names}</b> on {modelName(known?.model ?? '')} “{f.console}”. {state}
               </>
             ) : (
-              'A button above the Master fader that mutes and unmutes a channel, mix bus or DCA group on a Behringer or Midas X32 on this network. Until it’s set up, Player doesn’t look for consoles.'
+              `Up to ${MAX_CONSOLE_FADERS} faders beside the Master that move and mute channels, mix buses or DCA groups on a Behringer or Midas X32 on this network. Until they’re set up, Player doesn’t look for consoles.`
             )
           }
         >
-          {b ? (
+          {f ? (
             <div className="set-buttons console-buttons">
-              <span className={`console-state ${!b.online ? 'offline' : b.muted ? 'muted' : b.muted === false ? 'on' : ''}`} aria-hidden="true" />
-              <button className="small" disabled={!b.online} title={b.online ? undefined : 'The console has to be on the network'} onClick={() => setUp(b.console, b.target)}>
+              <span className={`console-state ${f.online ? 'on' : 'offline'}`} aria-hidden="true" />
+              <button
+                className="small"
+                disabled={!f.online}
+                title={f.online ? undefined : 'The console has to be on the network'}
+                onClick={() => setUp(f.console, f.strips.map((x) => x.target))}
+              >
                 Change…
               </button>
-              <button className="small" onClick={() => run(() => desktop!.console.link(b.console, null))}>
+              <button className="small" onClick={() => run(() => desktop!.console.link(f.console, []))}>
                 Remove
               </button>
             </div>
           ) : (
-            <button className="small primary" onClick={() => setUp(s.online[0] ?? null, null)}>
+            <button className="small primary" onClick={() => setUp(s.online[0] ?? null, [])}>
               Set Up…
             </button>
           )}
@@ -280,11 +284,11 @@ function ConsoleTab() {
           desc={
             s.blocked
               ? 'macOS is blocking Player from the local network. Allow Player in System Settings ▸ Privacy & Security ▸ Local Network, then quit and reopen Player.'
-              : b
-                ? 'Player looks for the button’s console every few seconds, by its name, so a new IP address doesn’t matter.'
+              : f
+                ? 'Player looks for the faders’ console every few seconds, by its name, so a new IP address doesn’t matter.'
                 : s.searching
                   ? 'Looking for consoles…'
-                  : 'Player isn’t looking for consoles: it sends nothing on the network until a button is set up.'
+                  : 'Player isn’t looking for consoles: it sends nothing on the network until the faders are set up.'
           }
         >
           <span className="set-value">{s.online.length ? `${s.online.length} console${s.online.length === 1 ? '' : 's'} found` : s.blocked ? 'Blocked' : '—'}</span>
@@ -293,7 +297,7 @@ function ConsoleTab() {
       <div className="set-col">
         <div className="set-section-title">Remembered Consoles</div>
         {s.consoles.length === 0 ? (
-          <p className="console-empty">None yet. A console is remembered once the button is set up on it.</p>
+          <p className="console-empty">None yet. A console is remembered once faders are set up on it.</p>
         ) : (
           s.consoles.map((c) => (
             <Row
@@ -303,7 +307,7 @@ function ConsoleTab() {
                 <>
                   {modelName(c.model)} at {c.address} · {online(c.name) ? 'on the network' : seenAgo(c.lastSeen)}
                   <br />
-                  {c.target ? `Button: ${b?.console === c.name && b.label ? `${b.label} (${targetLabel(c.target)})` : targetLabel(c.target)}` : 'No button'}
+                  {c.targets.length ? `Faders: ${c.targets.map(targetLabel).join(', ')}` : 'No faders'}
                 </>
               }
             >
@@ -311,10 +315,10 @@ function ConsoleTab() {
                 <button
                   className="small"
                   disabled={!online(c.name)}
-                  title={online(c.name) ? `Choose what the button mutes on ${c.name}` : 'The console has to be on the network'}
-                  onClick={() => setUp(c.name, c.target)}
+                  title={online(c.name) ? `Choose the faders for ${c.name}` : 'The console has to be on the network'}
+                  onClick={() => setUp(c.name, c.targets)}
                 >
-                  {c.target ? 'Change…' : 'Use for Button…'}
+                  {c.targets.length ? 'Change…' : 'Use for Faders…'}
                 </button>
                 <button
                   className="small destructive"
@@ -322,7 +326,7 @@ function ConsoleTab() {
                     run(async () => {
                       const ok = await confirmDialog({
                         title: `Forget “${c.name}”?`,
-                        message: 'Player stops remembering this console and what its button was set to.',
+                        message: 'Player stops remembering this console and the faders linked to it.',
                         confirmLabel: 'Forget',
                         danger: true,
                       })

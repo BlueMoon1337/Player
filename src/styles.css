@@ -958,57 +958,53 @@ button.small {
   width: 4px;
 }
 
-/* The console button: mutes a channel, bus or DCA on an X32. Only there once one is linked. */
-.strip.master.has-console {
-  grid-template-rows: 28px 30px minmax(0, 1fr) 40px;
-}
-.console-btn {
+/* The console faders: up to three strips on an X32, left of the Master. Only there while it's on the network. */
+.console-faders {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 84px;
-  height: 24px;
-  margin-top: 2px;
-  padding: 0 7px;
-  border: 1.5px solid #4a4a4f;
-  border-radius: 6px;
-  background: #1c1c1e;
-  color: #ececee;
-  font-size: 12px;
-  font-weight: 600;
-}
-.console-dot {
   flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ok);
+  gap: 2px;
+  padding: 10px 6px 8px;
+  border-left: 1px solid #2a2a2d;
+  background: #202023;
 }
-.console-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.strip.console .fader-cap::after {
+  background: #f5a524;
 }
-.console-btn.muted {
-  background: var(--mute);
-  border-color: var(--mute);
-  color: #fff;
+/* No meter well: Player doesn't read the console's meters. */
+.strip.console .fader-track {
+  background:
+    repeating-linear-gradient(to top, #45454a 0 1px, transparent 1px 10%) 13px 0 / 10px 100% no-repeat,
+    repeating-linear-gradient(to top, #45454a 0 1px, transparent 1px 10%) 41px 0 / 10px 100% no-repeat;
 }
-.console-btn.muted .console-dot {
-  background: #fff;
-}
-.console-btn.waiting .console-dot {
+.strip.console.muted .fader-cap::after {
   background: #6b6b70;
 }
-/* Linked, but the console isn't on the network. */
-.console-btn.offline {
-  opacity: 0.4;
-  cursor: default;
+.strip.console .strip-bus {
+  background: #3a3020;
+  color: #f5c06a;
 }
-.console-btn.offline .console-dot {
-  background: none;
-  border: 1.5px solid #9a9aa0;
+.strip.console.waiting .fader,
+.strip.console.waiting .strip-name {
+  opacity: 0.45;
+}
+.console-tag {
+  align-self: center;
+  color: #f5a524;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.console-slots {
+  display: grid;
+  gap: 8px;
+}
+.console-slot {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: #b0b0b6;
+  font-size: 13px;
 }
 .dialog.console-link select {
   width: 100%;

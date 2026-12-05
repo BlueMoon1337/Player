@@ -18,7 +18,7 @@ import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { LibraryState, MenuCommand, MenuState, SongRecord } from '../src/platform/types'
+import { type LibraryState, MAX_CONSOLE_FADERS, type MenuCommand, type MenuState, type SongRecord } from '../src/platform/types'
 import { Library, assertFileName, assertId } from './library'
 import * as updates from './updates'
 import * as packages from './packages'
@@ -26,7 +26,7 @@ import { AUDIO_EXTENSIONS, importPaths } from './importer'
 import { importPads } from './pads'
 import { CUE_LANGUAGES, type CueLanguage, cleanPhrase, renderCues } from './cues'
 import { type ExportFormat, exportApp, exportFile, exportFormats } from './selfExport'
-import { ConsoleLink, isTarget } from './console'
+import { ConsoleLink, cleanTargets, isTarget } from './console'
 import { LumenLink } from './lumen'
 import { fileResponse } from './fileStream'
 
@@ -76,7 +76,7 @@ protocol.registerSchemesAsPrivileged([
 
 let win: BrowserWindow | null = null
 let library: Library
-/** The console button's link to an X32 on the local network (see console.ts). */
+/** The console faders' link to an X32 on the local network (see console.ts). */
 let consoleLink: ConsoleLink
 /** The Random Countdown and Outro boxes' link to Lumen on the local network (see lumen.ts). */
 let lumenLink: LumenLink
@@ -599,11 +599,21 @@ function registerIpc() {
   }
   handle('console:state', () => consoleLink.state())
   handle('console:strips', (name: unknown) => consoleLink.strips(consoleName(name)))
-  handle('console:link', (name: unknown, target: unknown) => {
-    if (target !== null && !isTarget(target)) throw new Error('Expected a channel, bus or DCA')
-    return consoleLink.link(consoleName(name), target === null ? null : { kind: target.kind, number: target.number })
+  const faderIndex = (i: unknown) => {
+    if (!Number.isInteger(i) || (i as number) < 0 || (i as number) >= MAX_CONSOLE_FADERS) throw new Error('Expected a console fader')
+    return i as number
+  }
+  handle('console:link', (name: unknown, targets: unknown) => {
+    if (!Array.isArray(targets) || targets.length > MAX_CONSOLE_FADERS || !targets.every(isTarget)) {
+      throw new Error(`Expected up to ${MAX_CONSOLE_FADERS} channels, buses or DCAs`)
+    }
+    return consoleLink.link(consoleName(name), cleanTargets(targets))
   })
-  handle('console:set-muted', (muted: unknown) => consoleLink.setMuted(muted === true))
+  handle('console:set-muted', (i: unknown, muted: unknown) => consoleLink.setMuted(faderIndex(i), muted === true))
+  handle('console:set-level', (i: unknown, level: unknown) => {
+    if (typeof level !== 'number' || !Number.isFinite(level)) throw new Error('Expected a fader level')
+    return consoleLink.setLevel(faderIndex(i), level)
+  })
   handle('console:search', () => consoleLink.search())
   handle('console:forget', (name: unknown) => consoleLink.forget(consoleName(name)))
 

@@ -193,9 +193,12 @@ export interface FoundUpdate {
   date: string | null
 }
 
-// ------------------------------------------------- console button (Behringer / Midas X32)
+// ------------------------------------------------- console faders (Behringer / Midas X32)
 
-/** A strip on an X32 the console button can mute: input channel 1–32, mix bus 1–16 or DCA 1–8. */
+/** How many of a console's strips can have a fader beside the Master. */
+export const MAX_CONSOLE_FADERS = 3
+
+/** A strip on an X32 a console fader can work: input channel 1–32, mix bus 1–16 or DCA 1–8. */
 export interface ConsoleTarget {
   kind: 'channel' | 'bus' | 'dca'
   number: number
@@ -211,8 +214,19 @@ export interface KnownConsole {
   address: string
   /** When it was last seen (ms since 1970). */
   lastSeen: number
-  /** What the console button mutes on this console; null when the user chose nothing. */
-  target: ConsoleTarget | null
+  /** The strips on this console that have a fader beside the Master, in order (up to three); none chosen: empty. */
+  targets: ConsoleTarget[]
+}
+
+/** One console fader: a strip on the console, as the console has it now. */
+export interface ConsoleFader {
+  target: ConsoleTarget
+  /** The strip's scribble-strip name on the console; '' until known, or if it has none. */
+  label: string
+  /** Muted on the console; null while it isn't known. */
+  muted: boolean | null
+  /** Its fader on the console, 0–1 as the X32 has it (0.75 is 0 dB); null while it isn't known. */
+  level: number | null
 }
 
 export interface ConsoleState {
@@ -222,23 +236,20 @@ export interface ConsoleState {
   /** Each online console's model ("X32C"…), by name. */
   models: Record<string, string>
   /**
-   * The console button: the linked console that's online (else the one seen most recently).
-   * Null when no console is linked, and the Master strip looks as it always has.
+   * The console faders: the linked console that's online (else the one seen most recently) and
+   * its strips. Null when no console is linked. The mixer shows them only while it's online;
+   * otherwise the Master strip looks as it always has.
    */
-  button: {
+  faders: {
     console: string
-    target: ConsoleTarget
-    /** The strip's scribble-strip name on the console; '' until known, or if it has none. */
-    label: string
     online: boolean
-    /** Muted on the console; null while it isn't known. */
-    muted: boolean | null
+    strips: ConsoleFader[]
   } | null
   /** A console seen for the first time, waiting for the user to say whether to link it. */
   newConsole: { name: string; model: string; address: string } | null
   /** macOS (Local Network privacy) refused to let Player reach the network. */
   blocked: boolean
-  /** Looking for consoles because the user is setting up the button (see search()). */
+  /** Looking for consoles because the user is setting up the faders (see search()). */
   searching: boolean
 }
 
@@ -294,7 +305,7 @@ export interface LumenPlayResult {
   lumen?: string
 }
 
-/** A strip offered in the console button's picker, with its scribble-strip name. */
+/** A strip offered in the console faders' picker, with its scribble-strip name. */
 export interface ConsoleStrip {
   target: ConsoleTarget
   label: string
@@ -383,18 +394,20 @@ export interface DesktopAPI {
   onMenu(cb: (cmd: MenuCommand) => void): () => void
   /** Player is closing: save what's waiting; it closes when the promise settles (or after a few seconds). */
   onFlush(cb: () => Promise<void>): () => void
-  /** The console button: mutes a channel, bus or DCA on an X32 found on the local network. */
+  /** The console faders: up to three channels, buses or DCAs on an X32 found on the local network. */
   console: {
     state(): Promise<ConsoleState>
     onState(cb: (s: ConsoleState) => void): () => void
     /** A console's channels, buses and DCAs with their names; it has to be online. */
     strips(consoleName: string): Promise<ConsoleStrip[]>
-    /** Links the button to a strip on a console, or with null, to nothing (it's still remembered). */
-    link(consoleName: string, target: ConsoleTarget | null): Promise<void>
-    /** Mutes or unmutes the button's strip on its console. */
-    setMuted(muted: boolean): Promise<void>
+    /** Gives a console's strips faders (up to three, in order), or with none, no faders (it's still remembered). */
+    link(consoleName: string, targets: ConsoleTarget[]): Promise<void>
+    /** Mutes or unmutes the strip of console fader `index` on its console. */
+    setMuted(index: number, muted: boolean): Promise<void>
+    /** Moves console fader `index` on its console (0–1, as the X32 has it). */
+    setLevel(index: number, level: number): Promise<void>
     /**
-     * Looks for consoles for the next minute (renew it to keep looking). Without a button set up,
+     * Looks for consoles for the next minute (renew it to keep looking). Without faders set up,
      * Player looks for consoles only while a search is on.
      */
     search(): Promise<void>

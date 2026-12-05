@@ -1,27 +1,30 @@
-// The console button's link to a Behringer / Midas X32 on the local network.
+// The console faders' link to a Behringer / Midas X32 on the local network: up to three of its
+// channels, buses or DCAs, each with a fader (and mute) beside Player's Master.
 //
 // The X32 speaks OSC over UDP port 10023 and answers whatever address and port asked: an address
 // with no value reads it, with a value sets it. `/xinfo` makes it say who it is, and `/xremote`
 // makes it push every change to us for the next 10 seconds. This is the same protocol FaderLink
 // uses; Player talks to the console directly, so FaderLink doesn't have to be running.
 //
-// Player only looks for consoles while it has a reason to: a console button is set up (so its
-// console is found again, at whatever address it's on now), or the user is setting one up (a
+// Player only looks for consoles while it has a reason to: console faders are set up (so their
+// console is found again, at whatever address it's on now), or the user is setting them up (a
 // search, started by the picker). Otherwise it sends nothing on the network.
 
 import dgram from 'node:dgram'
 import fs from 'node:fs'
 import os from 'node:os'
-import type { ConsoleState, ConsoleStrip, ConsoleTarget, KnownConsole } from '../src/platform/types'
+import { type ConsoleState, type ConsoleStrip, type ConsoleTarget, type KnownConsole, MAX_CONSOLE_FADERS } from '../src/platform/types'
 
 const PORT = 10023
+/** While a fader is moved here, what the console sends back about it is ignored this long (it's our own move, late). */
+const HOLD_MS = 400
 /** How often consoles are looked for, and the linked one asked how it is. */
 const TICK_MS = 2000
 /** A console that hasn't answered for this long has gone. */
 const GONE_MS = 7000
 /** Every address on the subnet is asked this often while no console is found (broadcasts may be filtered). */
 const SWEEP_MS = 30_000
-/** How long a search started from the Console Button picker lasts (it's renewed while the picker is open). */
+/** How long a search started from the Console Faders picker lasts (it's renewed while the picker is open). */
 const SEARCH_MS = 60_000
 
 // ------------------------------------------------------------------------------- OSC
@@ -94,9 +97,13 @@ export const onAddress = (t: ConsoleTarget) =>
 export const nameAddress = (t: ConsoleTarget) =>
   t.kind === 'dca' ? `/dca/${t.number}/config/name` : `/${t.kind === 'channel' ? 'ch' : 'bus'}/${two(t.number)}/config/name`
 
+/** Where a strip's fader lives: 0–1, with 0 dB at 0.75 (the X32's own scale). */
+export const faderAddress = (t: ConsoleTarget) =>
+  t.kind === 'dca' ? `/dca/${t.number}/fader` : `/${t.kind === 'channel' ? 'ch' : 'bus'}/${two(t.number)}/mix/fader`
+
 const COUNTS = { channel: 32, bus: 16, dca: 8 } as const
 
-/** Every strip the button can be linked to. */
+/** Every strip a fader can be linked to. */
 export const ALL_TARGETS: ConsoleTarget[] = (['channel', 'bus', 'dca'] as const).flatMap((kind) =>
   Array.from({ length: COUNTS[kind] }, (_, i) => ({ kind, number: i + 1 })),
 )
@@ -107,7 +114,27 @@ export function isTarget(v: unknown): v is ConsoleTarget {
   return (t.kind === 'channel' || t.kind === 'bus' || t.kind === 'dca') && Number.isInteger(t.number) && t.number >= 1 && t.number <= COUNTS[t.kind]
 }
 
-const sameTarget = (a: ConsoleTarget | null, b: ConsoleTarget | null) => a?.kind === b?.kind && a?.number === b?.number
+const keyOf = (t: ConsoleTarget) => `${t.kind}:${t.number}`
+const sameTargets = (a: ConsoleTarget[], b: ConsoleTarget[]) => a.length === b.length && a.every((t, i) => keyOf(t) === keyOf(b[i]))
+
+/** Strips to give faders: real ones, each once, in order, no more than there's room for. */
+export function cleanTargets(list: unknown): ConsoleTarget[] {
+  if (!Array.isArray(list)) return []
+  const out: ConsoleTarget[] = []
+  for (const t of list) {
+    if (isTarget(t) && !out.some((x) => keyOf(x) === keyOf(t))) out.push({ kind: t.kind, number: t.number })
+  }
+  return out.slice(0, MAX_CONSOLE_FADERS)
+}
+
+/** What's known of one fader's strip on the console. */
+interface StripNow {
+  label: string
+  muted: boolean | null
+  level: number | null
+  /** Until when the console's reports of its fader are ignored (it's being moved here). */
+  heldUntil: number
+}
 
 // -------------------------------------------------------------------------- network
 
@@ -149,14 +176,14 @@ export class ConsoleLink {
   private ticks = 0
   private lastSweep = 0
   private consoles: KnownConsole[] = []
-  /** The console and strip the button is for; see choose(). */
-  private current: { name: string; target: ConsoleTarget } | null = null
+  /** The console and strips the faders are for; see choose(). */
+  private current: { name: string; targets: ConsoleTarget[] } | null = null
   private online = new Map<string, Online>()
   /** Consoles already asked about this run, so a "Not Now" isn't asked again straight away. */
   private asked = new Set<string>()
   private newConsole: ConsoleState['newConsole'] = null
-  private label = ''
-  private muted: boolean | null = null
+  /** The faders' strips as the console has them, by strip ("channel:4"). */
+  private stripState = new Map<string, StripNow>()
   private blocked = false
   /** The network questions of the current tick, and how many failed: blocked if all of them do. */
   private round = { sent: 0, failed: 0, done: 0 }
@@ -179,7 +206,7 @@ export class ConsoleLink {
   }
 
   /**
-   * The socket, made the first time something is sent: with no button set up Player never opens
+   * The socket, made the first time something is sent: with no faders set up Player never opens
    * one, so nothing asks about the network (Windows' firewall asks when a program first listens).
    * One that fails is dropped, and the next send makes another.
    */
@@ -210,13 +237,25 @@ export class ConsoleLink {
   }
 
   state(): ConsoleState {
-    const b = this.buttonConsole()
+    const b = this.fadersConsole()
     const online = b ? this.online.has(b.name) : false
     return {
-      consoles: this.consoles.map((c) => ({ ...c })),
+      consoles: this.consoles.map((c) => ({ ...c, targets: c.targets.map((t) => ({ ...t })) })),
       online: [...this.online.keys()],
-      button: b?.target
-        ? { console: b.name, target: b.target, label: this.label, online, muted: online ? this.muted : null }
+      faders: b
+        ? {
+            console: b.name,
+            online,
+            strips: b.targets.map((target) => {
+              const now = this.stripState.get(keyOf(target))
+              return {
+                target: { ...target },
+                label: now?.label ?? '',
+                muted: online ? (now?.muted ?? null) : null,
+                level: online ? (now?.level ?? null) : null,
+              }
+            }),
+          }
         : null,
       models: Object.fromEntries([...this.online].map(([name, o]) => [name, o.model])),
       newConsole: this.newConsole,
@@ -227,7 +266,7 @@ export class ConsoleLink {
 
   /**
    * Looks for consoles for the next minute, every address on the network included: the Console
-   * Button picker asks for this while it's open, when no button is set up yet.
+   * Faders picker asks for this while it's open, when no faders are set up yet.
    */
   search() {
     const first = !this.searching()
@@ -239,19 +278,19 @@ export class ConsoleLink {
     this.emit()
   }
 
-  async link(name: string, target: ConsoleTarget | null) {
+  async link(name: string, targets: ConsoleTarget[]) {
     let c = this.consoles.find((x) => x.name === name)
     if (!c) {
       const seen = this.online.get(name) ?? (this.newConsole?.name === name ? this.newConsole : null)
       if (!seen) throw new Error(`Console “${name}” isn't on the network`)
-      c = { name, model: seen.model, address: seen.address, lastSeen: Date.now(), target: null }
+      c = { name, model: seen.model, address: seen.address, lastSeen: Date.now(), targets: [] }
       this.consoles.push(c)
     }
-    c.target = target
+    c.targets = cleanTargets(targets)
     if (this.newConsole?.name === name) this.newConsole = null
     this.save()
-    // A console just linked by hand is the one the button shows.
-    this.choose(target ? name : undefined)
+    // A console just linked by hand is the one the faders show.
+    this.choose(c.targets.length ? name : undefined)
     this.emit()
   }
 
@@ -265,18 +304,50 @@ export class ConsoleLink {
     this.emit()
   }
 
-  async setMuted(muted: boolean) {
-    const b = this.buttonConsole()
+  /** Fader `index`'s strip, and where its console is now; throws when it can't be reached. */
+  private reach(index: number) {
+    const b = this.fadersConsole()
     const at = b && this.online.get(b.name)
-    if (!b?.target || !at) throw new Error('The console isn’t on the network')
-    this.send(encode(onAddress(b.target), [{ type: 'i', value: muted ? 0 : 1 }]), at.address)
-    this.muted = muted
-    this.emit()
-    // Read it back, which also corrects the button if the console didn't take it.
-    setTimeout(() => this.send(encode(onAddress(b.target!)), at.address), 150)
+    const target = b?.targets[index]
+    if (!b || !at) throw new Error('The console isn’t on the network')
+    if (!target) throw new Error('There’s no such console fader')
+    return { target, address: at.address, now: this.stripNow(target) }
   }
 
-  /** Asks an online console for the names of everything the button can link to. */
+  private stripNow(target: ConsoleTarget): StripNow {
+    let now = this.stripState.get(keyOf(target))
+    if (!now) this.stripState.set(keyOf(target), (now = { label: '', muted: null, level: null, heldUntil: 0 }))
+    return now
+  }
+
+  async setMuted(index: number, muted: boolean) {
+    const { target, address, now } = this.reach(index)
+    this.send(encode(onAddress(target), [{ type: 'i', value: muted ? 0 : 1 }]), address)
+    now.muted = muted
+    this.emit()
+    // Read it back, which also corrects the strip if the console didn't take it.
+    setTimeout(() => this.send(encode(onAddress(target)), address), 150)
+  }
+
+  async setLevel(index: number, level: number) {
+    const { target, address, now } = this.reach(index)
+    const v = Math.max(0, Math.min(1, level))
+    this.send(encode(faderAddress(target), [{ type: 'f', value: v }]), address)
+    now.level = v
+    now.heldUntil = Date.now() + HOLD_MS
+    this.emit()
+    // Once it's let go, read it back (the console may have rounded it, or not taken it).
+    clearTimeout(this.readBack.get(keyOf(target)))
+    this.readBack.set(
+      keyOf(target),
+      setTimeout(() => this.send(encode(faderAddress(target)), address), HOLD_MS + 50),
+    )
+  }
+
+  /** Each fader's read-back after it was moved here, by strip. */
+  private readBack = new Map<string, NodeJS.Timeout>()
+
+  /** Asks an online console for the names of everything a console fader can link to. */
   strips(name: string): Promise<ConsoleStrip[]> {
     const at = this.online.get(name)
     if (!at) return Promise.reject(new Error(`Console “${name}” isn’t on the network`))
@@ -295,32 +366,31 @@ export class ConsoleLink {
 
   // ------------------------------------------------------------------------ internals
 
-  /** The linked console the button is showing (see choose()). */
-  private buttonConsole(): KnownConsole | null {
-    return (this.current && this.consoles.find((c) => c.name === this.current!.name && c.target)) || null
+  /** The linked console the faders are showing (see choose()). */
+  private fadersConsole(): KnownConsole | null {
+    return (this.current && this.consoles.find((c) => c.name === this.current!.name && c.targets.length)) || null
   }
 
   /**
-   * Decides which linked console the button is for. It stays with the one it has while that one
-   * is on the network, so two linked consoles online at once can't make it flip between them.
+   * Decides which linked console the faders are for. It stays with the one it has while that one
+   * is on the network, so two linked consoles online at once can't make them flip between them.
    * Otherwise: `prefer` (just linked by hand), else the linked console online that was seen most
-   * recently, else the most recently seen of all (shown greyed out). When the choice changes,
-   * the old strip's name and mute are dropped and the new console is asked. True if it changed.
+   * recently, else the most recently seen of all (not shown until it's back). When the choice
+   * changes, what was known of the old strips is dropped and the console is asked. True if it changed.
    */
   private choose(prefer?: string): boolean {
-    const linked = this.consoles.filter((c) => c.target)
+    const linked = this.consoles.filter((c) => c.targets.length)
     const online = linked.filter((c) => this.online.has(c.name))
     const latest = (list: KnownConsole[]) => [...list].sort((a, b) => b.lastSeen - a.lastSeen)[0] ?? null
     const preferred = prefer ? linked.find((c) => c.name === prefer) : undefined
     const kept = linked.find((c) => c.name === this.current?.name)
     const next =
       preferred ?? (kept && (this.online.has(kept.name) || online.length === 0) ? kept : (latest(online) ?? latest(linked)))
-    const changed = next?.name !== this.current?.name || !sameTarget(next?.target ?? null, this.current?.target ?? null)
-    this.current = next?.target ? { name: next.name, target: { ...next.target } } : null
+    const changed = next?.name !== this.current?.name || !sameTargets(next?.targets ?? [], this.current?.targets ?? [])
+    this.current = next?.targets.length ? { name: next.name, targets: next.targets.map((t) => ({ ...t })) } : null
     if (changed) {
-      this.label = ''
-      this.muted = null
-      this.pollButton(true)
+      this.stripState.clear()
+      this.pollFaders(true)
     }
     return changed
   }
@@ -339,12 +409,13 @@ export class ConsoleLink {
     }
     if (changed) {
       this.choose()
-      if (!this.buttonOnline()) this.muted = null
+      // Gone: what it said of its strips is out of date (the names stay).
+      if (!this.fadersOnline()) for (const now of this.stripState.values()) Object.assign(now, { muted: null, level: null })
     }
 
-    // Nothing to look for: no button, and no one setting one up. Stay quiet on the network.
+    // Nothing to look for: no faders, and no one setting them up. Stay quiet on the network.
     // (emit() sends only what changed: a search that has just ended, say.)
-    if (!this.hasButton() && !this.searching()) {
+    if (!this.hasFaders() && !this.searching()) {
       this.emit()
       return
     }
@@ -363,32 +434,36 @@ export class ConsoleLink {
       for (const n of nets) for (const h of n.hosts) this.send(xinfo, h, true)
     }
 
-    this.pollButton(this.ticks % 4 === 1)
+    this.pollFaders(this.ticks % 4 === 1)
     this.emit()
   }
 
-  /** A button is set up: its console is looked for all the time. */
-  private hasButton() {
-    return this.consoles.some((c) => c.target)
+  /** Faders are set up: their console is looked for all the time. */
+  private hasFaders() {
+    return this.consoles.some((c) => c.targets.length)
   }
 
   private searching() {
     return Date.now() < this.searchUntil
   }
 
-  private buttonOnline() {
-    const b = this.buttonConsole()
+  private fadersOnline() {
+    const b = this.fadersConsole()
     return !!b && this.online.has(b.name)
   }
 
-  /** Asks the button's console for its strip's state; with `subscribe`, renews /xremote too. */
-  private pollButton(subscribe: boolean) {
-    const b = this.buttonConsole()
+  /** Asks the faders' console how their strips are; with `subscribe`, renews /xremote too. */
+  private pollFaders(subscribe: boolean) {
+    const b = this.fadersConsole()
     const at = b && this.online.get(b.name)
-    if (!b?.target || !at) return
+    if (!b || !at) return
     if (subscribe) this.send(encode('/xremote'), at.address)
-    this.send(encode(onAddress(b.target)), at.address)
-    this.send(encode(nameAddress(b.target)), at.address)
+    for (const t of b.targets) {
+      this.send(encode(onAddress(t)), at.address)
+      this.send(encode(nameAddress(t)), at.address)
+      // Not while it's being moved here: the answer would pull it back.
+      if (Date.now() >= this.stripNow(t).heldUntil) this.send(encode(faderAddress(t)), at.address)
+    }
   }
 
   private receive(msg: Buffer, from: string) {
@@ -409,15 +484,15 @@ export class ConsoleLink {
           known.model = String(model ?? known.model)
           this.save()
         }
-      } else if (this.hasButton() && !this.searching() && !this.newConsole && !this.asked.has(name)) {
-        // Another console, with a button already set up: ask about it once. (While the user is
-        // setting the button up, the picker shows the consoles found instead.)
+      } else if (this.hasFaders() && !this.searching() && !this.newConsole && !this.asked.has(name)) {
+        // Another console, with faders already set up: ask about it once. (While the user is
+        // setting them up, the picker shows the consoles found instead.)
         this.asked.add(name)
         this.newConsole = { name, model: String(model ?? ''), address: from }
       }
       if (!wasOnline) {
-        // A linked console arriving may take over a button whose console is away.
-        if (!this.choose() && this.buttonConsole()?.name === name) this.pollButton(true)
+        // A linked console arriving may take over faders whose console is away.
+        if (!this.choose() && this.fadersConsole()?.name === name) this.pollFaders(true)
         this.emit()
       }
       return
@@ -425,20 +500,30 @@ export class ConsoleLink {
 
     this.collector?.(from, m)
 
-    // The button's strip: replies to our questions, or pushed when it changes on the console.
-    const b = this.buttonConsole()
+    // The faders' strips: replies to our questions, or pushed when they change on the console.
+    const b = this.fadersConsole()
     const at = b && this.online.get(b.name)
-    if (!b?.target || !at || at.address !== from) return
+    if (!b || !at || at.address !== from) return
     const value = m.args[0]
-    if (m.address === onAddress(b.target) && typeof value === 'number') {
-      const muted = value === 0
-      if (muted !== this.muted) {
-        this.muted = muted
-        this.emit()
+    for (const t of b.targets) {
+      const now = this.stripNow(t)
+      if (m.address === onAddress(t) && typeof value === 'number') {
+        const muted = value === 0
+        if (muted === now.muted) return
+        now.muted = muted
+      } else if (m.address === nameAddress(t) && typeof value === 'string') {
+        if (value === now.label) return
+        now.label = value
+      } else if (m.address === faderAddress(t) && typeof value === 'number' && Number.isFinite(value)) {
+        // Rounded: a float32 from the console (0.6000000238…), and the X32 has 1024 steps anyway.
+        const level = Math.round(Math.max(0, Math.min(1, value)) * 10000) / 10000
+        if (Date.now() < now.heldUntil || level === now.level) return
+        now.level = level
+      } else {
+        continue
       }
-    } else if (m.address === nameAddress(b.target) && typeof value === 'string' && value !== this.label) {
-      this.label = value
       this.emit()
+      return
     }
   }
 
@@ -484,7 +569,8 @@ export class ConsoleLink {
           model: typeof k.model === 'string' ? k.model : '',
           address: k.address,
           lastSeen: typeof k.lastSeen === 'number' ? k.lastSeen : 0,
-          target: isTarget(k.target) ? { kind: k.target.kind, number: k.target.number } : null,
+          // Saved before there were three: its one strip.
+          targets: cleanTargets(Array.isArray(k.targets) ? k.targets : [(k as { target?: unknown }).target]),
         }]
       })
     } catch {
@@ -496,7 +582,9 @@ export class ConsoleLink {
   private save() {
     const tmp = `${this.file}.${process.pid}.tmp`
     try {
-      fs.writeFileSync(tmp, JSON.stringify({ version: 1, consoles: this.consoles }, null, 2))
+      // `target` too (the first fader's strip): a Player from before the faders keeps its first one.
+      const consoles = this.consoles.map((c) => ({ ...c, target: c.targets[0] ?? null }))
+      fs.writeFileSync(tmp, JSON.stringify({ version: 1, consoles }, null, 2))
       fs.renameSync(tmp, this.file)
     } catch {
       /* not writable: remembered for this run only */

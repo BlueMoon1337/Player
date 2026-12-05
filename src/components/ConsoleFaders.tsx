@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { desktop } from '../platform'
-import type { ConsoleState, ConsoleStrip, ConsoleTarget } from '../platform/types'
-import { type MenuEntry, confirmDialog, isAsking, showContextMenu } from './Ask'
+import { type ConsoleState, type ConsoleStrip, type ConsoleTarget, MAX_CONSOLE_FADERS } from '../platform/types'
+import { type MenuEntry, confirmDialog, isAsking } from './Ask'
 
 /*
- * The console button above the Master fader: mutes and unmutes one channel, bus or DCA group on
- * a Behringer / Midas X32 found on the local network (the main process does the talking; see
- * electron/console.ts). With nothing linked there's no button, and the Master strip looks as it
- * always has, and Player doesn't look for consoles at all until the button is set up from the
- * Master strip's right-click menu. Desktop only.
+ * The console faders, left of the Master: up to three channels, buses or DCA groups on a
+ * Behringer / Midas X32 found on the local network, each with its fader and mute (the main process
+ * does the talking; see electron/console.ts; the strips are drawn in Mixer.tsx). With nothing
+ * linked, or the console not on the network, there are none and the Master strip looks as it
+ * always has; Player doesn't look for consoles at all until the faders are set up from the Master
+ * strip's right-click menu. Desktop only.
  */
 
 // ------------------------------------------------------------------------- state
@@ -53,67 +54,42 @@ const stripLabel = (s: ConsoleStrip) => (s.label ? `${targetLabel(s.target)} · 
 
 export const modelName = (model: string) => (model === 'X32C' ? 'X32 Compact' : model || 'X32')
 
-const keyOf = (t: ConsoleTarget) => `${t.kind}:${t.number}`
+export const keyOf = (t: ConsoleTarget) => `${t.kind}:${t.number}`
 
-// ------------------------------------------------------------------------ button
+/** "CH 4", "BUS 9", "DCA 1": the tag above a console fader's name. */
+export const targetTag = (t: ConsoleTarget) => `${t.kind === 'channel' ? 'CH' : t.kind === 'bus' ? 'BUS' : 'DCA'} ${t.number}`
 
-export function ConsoleButton() {
-  const s = useConsoleState()
-  const b = s?.button
-  if (!s || !b) return null
-  const name = b.label || targetLabel(b.target)
-  const live = b.online && b.muted !== null
-  const title = !b.online
-    ? s.blocked
-      ? 'macOS is blocking Player from the local network. Allow Player in System Settings ▸ Privacy & Security ▸ Local Network.'
-      : `${b.console} isn’t on the network. ${name} will come back when it is.`
-    : b.muted === null
-      ? `Asking ${b.console} about ${name}…`
-      : `${name} is ${b.muted ? 'muted' : 'on'} on ${b.console}. Click to ${b.muted ? 'unmute' : 'mute'} it.`
-  return (
-    <button
-      className={`console-btn ${b.online ? '' : 'offline'} ${b.muted ? 'muted' : ''} ${b.online && b.muted === null ? 'waiting' : ''}`}
-      // Not `disabled` while offline: the right-click menu still has to work.
-      aria-disabled={!live}
-      aria-pressed={!!b.muted}
-      aria-label={`${name} on the console: ${!b.online ? 'not found' : b.muted ? 'muted' : 'on'}`}
-      title={title}
-      onClick={() => {
-        if (live) void desktop!.console.setMuted(!b.muted)
-      }}
-      onContextMenu={(e) => {
-        e.stopPropagation()
-        showContextMenu(e, consoleMenu(s))
-      }}
-    >
-      <span className="console-dot" aria-hidden="true" />
-      <span className="console-name">{name}</span>
-    </button>
-  )
+/** An X32 fader position (0–1) in dB, as the console shows it: 0.75 is 0 dB. */
+export function x32Db(f: number): string {
+  if (f <= 0) return '-∞'
+  const db = f >= 0.5 ? f * 40 - 30 : f >= 0.25 ? f * 80 - 50 : f >= 0.0625 ? f * 160 - 70 : f * 480 - 90
+  return (db > 0.05 ? '+' : '') + db.toFixed(1)
 }
 
-/** The console button's right-click menu; the Master strip shows it too, to set the button up. */
+// ------------------------------------------------------------------------- menu
+
+/** The console faders' right-click menu; the Master strip shows it too, to set them up. */
 export function consoleMenu(s: ConsoleState | null): MenuEntry[] {
   if (!desktop || !s) return []
-  const b = s.button
-  // The console to link: the button's own, else one on the network now, else (no button yet)
+  const f = s.faders
+  // The console to link: the faders' own, else one on the network now, else (none set up yet)
   // the picker looks for one.
-  const name = b?.console ?? s.online[0] ?? null
+  const name = f?.console ?? s.online[0] ?? null
   const known = s.consoles.find((c) => c.name === name)
-  // Changing a button means reaching its console; setting one up can start by looking for it.
-  const offline = !!b && !s.online.includes(b.console)
+  // Changing the faders means reaching their console; setting them up can start by looking for it.
+  const offline = !!f && !s.online.includes(f.console)
   const items: MenuEntry[] = [
     {
-      label: b ? 'Change Console Button…' : 'Console Button…',
+      label: f ? 'Change Console Faders…' : 'Console Faders…',
       disabled: offline,
       hint: offline ? 'not on the network' : undefined,
       onClick: async () => {
-        const picked = await pickConsoleStrip(name, b?.target ?? null)
-        if (picked) await desktop!.console.link(picked.name, picked.target)
+        const picked = await pickConsoleStrips(name, f?.strips.map((x) => x.target) ?? [])
+        if (picked) await desktop!.console.link(picked.name, picked.targets)
       },
     },
   ]
-  if (b) items.push({ label: 'Remove Console Button', onClick: () => void desktop!.console.link(b.console, null) })
+  if (f) items.push({ label: 'Remove Console Faders', onClick: () => void desktop!.console.link(f.console, []) })
   if (known) {
     items.push('separator', {
       label: `Forget “${known.name}”…`,
@@ -121,7 +97,7 @@ export function consoleMenu(s: ConsoleState | null): MenuEntry[] {
       onClick: async () => {
         const ok = await confirmDialog({
           title: `Forget “${known.name}”?`,
-          message: 'Player stops remembering this console and what its button was set to. If it’s found again, Player asks about it as a new console.',
+          message: 'Player stops remembering this console and the faders linked to it. If it’s found again, Player asks about it as a new console.',
           confirmLabel: 'Forget',
           danger: true,
         })
@@ -135,7 +111,8 @@ export function consoleMenu(s: ConsoleState | null): MenuEntry[] {
 // ------------------------------------------------------------------ new consoles
 
 /**
- * Asks about a console Player hasn't seen before, once: link a strip to the button, or not.
+ * Asks about a console Player hasn't seen before, once: link up to three of its strips as faders
+ * beside the Master, or not.
  * Never while audio plays (a song or the pad) or another question is open; it waits for those.
  */
 export function ConsoleWatcher({ playing }: { playing: boolean }) {
@@ -150,13 +127,13 @@ export function ConsoleWatcher({ playing }: { playing: boolean }) {
       try {
         const yes = await confirmDialog({
           title: 'New console found',
-          message: `${modelName(found.model)} “${found.name}” is on the network. Do you want the button above the Master fader to mute and unmute one of its channels, buses or DCA groups?`,
+          message: `${modelName(found.model)} “${found.name}” is on the network. Do you want faders for up to ${MAX_CONSOLE_FADERS} of its channels, buses or DCA groups beside the Master?`,
           confirmLabel: 'Choose…',
           cancelLabel: 'Not Now',
         })
-        const picked = yes ? await pickConsoleStrip(found.name, null) : undefined
+        const picked = yes ? await pickConsoleStrips(found.name, []) : undefined
         // Remembered either way, so Player doesn't ask again.
-        await desktop!.console.link(found.name, picked?.name === found.name ? picked.target : null)
+        await desktop!.console.link(found.name, picked?.name === found.name ? picked.targets : [])
       } catch {
         // It went off the network; it'll be asked about next time it's seen.
       } finally {
@@ -172,13 +149,13 @@ export function ConsoleWatcher({ playing }: { playing: boolean }) {
 
 // ------------------------------------------------------------------------ picker
 
-/** The console and strip chosen: a strip, or null for "nothing". */
-type Picked = { name: string; target: ConsoleTarget | null }
+/** The console and the strips chosen for its faders (none for "no faders"). */
+type Picked = { name: string; targets: ConsoleTarget[] }
 
 interface Pending {
-  /** The console to choose a strip on; null to look for one first. */
+  /** The console to choose strips on; null to look for one first. */
   consoleName: string | null
-  current: ConsoleTarget | null
+  current: ConsoleTarget[]
   seq: number
   /** What was chosen, undefined if cancelled. */
   resolve: (p: Picked | undefined) => void
@@ -193,10 +170,11 @@ const setPending = (p: Pending | null) => {
 }
 
 /**
- * Asks which strip on a console the button should mute (with `consoleName` null, on the first
- * console found by looking for one): the console and strip, or undefined if cancelled.
+ * Asks which strips on a console get faders beside the Master, up to three (with `consoleName`
+ * null, on the first console found by looking for one): the console and strips, or undefined if
+ * cancelled.
  */
-export function pickConsoleStrip(consoleName: string | null, current: ConsoleTarget | null) {
+export function pickConsoleStrips(consoleName: string | null, current: ConsoleTarget[]) {
   return new Promise<Picked | undefined>((resolve) => {
     pending?.resolve(undefined)
     setPending({ consoleName, current, seq: ++seq, resolve })
@@ -227,7 +205,11 @@ function PickerBox({ p }: { p: Pending }) {
   const s = useConsoleState()
   const [strips, setStrips] = useState<ConsoleStrip[] | null>(null)
   const [error, setError] = useState('')
-  const [choice, setChoice] = useState(p.current ? keyOf(p.current) : '')
+  // One choice per fader slot: a strip's key, or '' for none.
+  const [choices, setChoices] = useState<string[]>(() =>
+    Array.from({ length: MAX_CONSOLE_FADERS }, (_, i) => (p.current[i] ? keyOf(p.current[i]) : '')),
+  )
+  const chosen = choices.filter(Boolean)
   // The console: the one asked for, else the first one found once looking.
   const [found, setFound] = useState<string | null>(p.consoleName)
   const name = found ?? s?.online[0] ?? null
@@ -239,11 +221,11 @@ function PickerBox({ p }: { p: Pending }) {
   }
   const ok = () => {
     if (!name || !strips) return
-    const hit = strips.find((x) => keyOf(x.target) === choice)
-    answer({ name, target: hit ? hit.target : null })
+    const targets = chosen.flatMap((k) => strips.filter((x) => keyOf(x.target) === k).map((x) => x.target))
+    answer({ name, targets })
   }
 
-  // Look for consoles while the picker is open (Player doesn't otherwise, until a button is set up).
+  // Look for consoles while the picker is open (Player doesn't otherwise, until faders are set up).
   useEffect(() => {
     void desktop!.console.search()
     const renew = setInterval(() => void desktop!.console.search(), 30_000)
@@ -289,12 +271,12 @@ function PickerBox({ p }: { p: Pending }) {
 
   return (
     <div className="menu-backdrop center ask-backdrop" onKeyDown={(e) => e.stopPropagation()}>
-      <div className="dialog ask console-link" role="dialog" aria-modal="true" aria-label="Console Button">
-        <h3 className="ask-title">Console Button</h3>
+      <div className="dialog ask console-link" role="dialog" aria-modal="true" aria-label="Console Faders">
+        <h3 className="ask-title">Console Faders</h3>
         <p className="ask-message">
           {name
-            ? <>Choose what the button above the Master fader mutes and unmutes on {modelName(model)} “{name}”.</>
-            : 'The button above the Master fader can mute and unmute a channel, bus or DCA group on a Behringer or Midas X32 on this network.'}
+            ? <>Choose up to {MAX_CONSOLE_FADERS} strips on {modelName(model)} “{name}” to get faders beside the Master. Each fader moves and mutes its strip on the console.</>
+            : `Up to ${MAX_CONSOLE_FADERS} faders beside the Master can move and mute channels, buses or DCA groups on a Behringer or Midas X32 on this network.`}
         </p>
         {error ? (
           <p className="ask-message console-error">{error}</p>
@@ -303,26 +285,43 @@ function PickerBox({ p }: { p: Pending }) {
         ) : !strips ? (
           <p className="ask-message">Reading names from the console…</p>
         ) : (
-          <select autoFocus value={choice} onChange={(e) => setChoice(e.target.value)} aria-label="Strip to mute">
-            <option value="">Nothing (no button)</option>
-            {GROUPS.map((g) => (
-              <optgroup key={g.kind} label={g.title}>
-                {strips
-                  .filter((s) => s.target.kind === g.kind)
-                  .map((s) => (
-                    <option key={keyOf(s.target)} value={keyOf(s.target)}>
-                      {stripLabel(s)}
-                    </option>
+          <div className="console-slots">
+            {choices.map((choice, i) => (
+              <label key={i} className="console-slot">
+                <span>Fader {i + 1}</span>
+                <select
+                  autoFocus={i === 0}
+                  value={choice}
+                  onChange={(e) => setChoices((c) => c.map((x, j) => (j === i ? e.target.value : x)))}
+                  aria-label={`Console fader ${i + 1}`}
+                >
+                  <option value="">Nothing</option>
+                  {GROUPS.map((g) => (
+                    <optgroup key={g.kind} label={g.title}>
+                      {strips
+                        .filter((s) => s.target.kind === g.kind)
+                        .map((s) => {
+                          const k = keyOf(s.target)
+                          // Each strip once: taken by another fader, it can't be chosen here.
+                          const taken = k !== choice && choices.includes(k)
+                          return (
+                            <option key={k} value={k} disabled={taken}>
+                              {stripLabel(s)}
+                            </option>
+                          )
+                        })}
+                    </optgroup>
                   ))}
-              </optgroup>
+                </select>
+              </label>
             ))}
-          </select>
+          </div>
         )}
         <div className="dialog-actions">
           <span className="dialog-actions-spacer" />
           <button onClick={() => answer(undefined)}>Cancel</button>
           <button className="primary" disabled={!strips} onClick={ok}>
-            {choice ? 'Link' : 'Save'}
+            {chosen.length ? 'Link' : 'Save'}
           </button>
         </div>
       </div>

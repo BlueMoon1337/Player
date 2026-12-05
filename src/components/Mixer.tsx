@@ -9,7 +9,9 @@ import { busSettingsLocked } from './RoutingTabs'
 import { entryOf, getSettings, setSetting, useSettings, withoutEntry } from '../settings'
 import { Fader } from './Fader'
 import { LoopForeverIcon, LoopOnceIcon } from './LoopIcons'
-import { ConsoleButton, consoleMenu, useConsoleState } from './ConsoleButton'
+import { consoleMenu, targetLabel, targetTag, useConsoleState, x32Db } from './ConsoleFaders'
+import { desktop } from '../platform'
+import type { ConsoleState } from '../platform/types'
 
 export type LowerView = 'mixer' | 'buses' | 'pad'
 
@@ -116,7 +118,7 @@ interface StripProps {
   onVolume: (v: number) => void
   onMute: () => void
   onSolo?: () => void
-  meter: (el: HTMLDivElement | null) => void
+  meter?: (el: HTMLDivElement | null) => void
   /** A small route tag under the name when it doesn't go to Main. */
   route?: string
   /** Buses and the master have a cyan line on the fader cap, as in Playback. */
@@ -125,6 +127,10 @@ interface StripProps {
   expand?: { open: boolean; toggle: () => void; label: string }
   menu?: () => MenuEntry[]
   nameExtra?: JSX.Element
+  /** In place of the S button (a strip that can't be soloed). */
+  top?: JSX.Element
+  /** In place of the usual "name: level dB" tooltip. */
+  title?: string
 }
 
 /** One channel strip: S at the top, a meter beside the fader, and the name (tap it to mute). */
@@ -133,15 +139,15 @@ function Strip(p: StripProps) {
     <div
       className={`strip ${p.className ?? ''} ${p.mute ? 'muted' : ''} ${p.cyan ? 'cyan' : ''}`}
       onContextMenu={p.menu ? (e) => showContextMenu(e, p.menu!()) : undefined}
-      title={`${p.name}${p.ownName && p.ownName !== p.name ? ` (${p.ownName})` : ''}: ${faderToDb(p.volume)} dB`}
+      title={p.title ?? `${p.name}${p.ownName && p.ownName !== p.name ? ` (${p.ownName})` : ''}: ${faderToDb(p.volume)} dB`}
     >
-      {p.onSolo ? (
+      {p.top ?? (p.onSolo ? (
         <button className={`btn-solo ${p.solo ? 'on' : ''}`} onClick={p.onSolo} title="Solo" aria-pressed={p.solo}>
           S
         </button>
       ) : (
         <span className="btn-solo placeholder" />
-      )}
+      ))}
       <Fader label={`${p.name} volume`} value={p.volume} onChange={p.onVolume} meterRef={p.meter} />
       <button className="strip-name" onClick={p.onMute} title={p.mute ? `Unmute ${p.name}` : `Mute ${p.name}`} aria-pressed={p.mute}>
         {/* The output (L, R…) above the name; a space kept for it on a strip without one, so the names line up. */}
@@ -188,6 +194,67 @@ function FadeName({ text }: { text: string }) {
     <span ref={ref} className={`strip-text ${long ? 'long' : ''}`}>
       {text}
     </span>
+  )
+}
+
+/**
+ * The console faders, left of the Master: up to three strips on the linked X32, each moving and
+ * muting its strip there. Only while that console is on the network; otherwise nothing, and the
+ * Master sits where it always has.
+ */
+function ConsoleFaders({ s }: { s: ConsoleState }) {
+  const f = s.faders
+  if (!desktop || !f?.online || !f.strips.length) return null
+  return (
+    <div className="console-faders" aria-label={`Faders on ${f.console}`}>
+      {f.strips.map((strip, i) => (
+        <ConsoleFaderStrip key={`${strip.target.kind}:${strip.target.number}`} s={s} index={i} />
+      ))}
+    </div>
+  )
+}
+
+/** How long a fader moved here keeps its own position over what the console reports. */
+const CONSOLE_HOLD_MS = 600
+
+function ConsoleFaderStrip({ s, index }: { s: ConsoleState; index: number }) {
+  const f = s.faders!
+  const strip = f.strips[index]
+  // While it's being moved here: where it was moved to, until the console catches up.
+  const [held, setHeld] = useState<{ v: number; until: number } | null>(null)
+  useEffect(() => {
+    if (!held) return
+    const t = setTimeout(() => setHeld(null), Math.max(0, held.until - Date.now()))
+    return () => clearTimeout(t)
+  }, [held])
+  const name = strip.label || targetLabel(strip.target)
+  const waiting = strip.level === null
+  const level = held?.v ?? strip.level ?? 0
+  const muted = !!strip.muted
+  return (
+    <Strip
+      id={`console-${index}`}
+      name={name}
+      className={`console ${waiting ? 'waiting' : ''}`}
+      volume={level}
+      mute={muted}
+      route={targetTag(strip.target)}
+      top={<span className="console-tag" aria-hidden="true">X32</span>}
+      title={
+        waiting
+          ? `Asking ${f.console} about ${name}…`
+          : `${name} on ${f.console}: ${x32Db(level)} dB${muted ? ', muted' : ''}`
+      }
+      onVolume={(v) => {
+        if (waiting) return
+        setHeld({ v, until: Date.now() + CONSOLE_HOLD_MS })
+        void desktop!.console.setLevel(index, v).catch(() => setHeld(null))
+      }}
+      onMute={() => {
+        if (strip.muted !== null) void desktop!.console.setMuted(index, !strip.muted).catch(() => {})
+      }}
+      menu={() => consoleMenu(s)}
+    />
   )
 }
 
@@ -636,9 +703,10 @@ export function Mixer(p: Props) {
         {loopButton('once', 'Repeat this section once', <LoopOnceIcon />)}
         {loopButton('forever', 'Repeat this section until turned off', <LoopForeverIcon />)}
       </div>
+      {consoleState && <ConsoleFaders s={consoleState} />}
       <div
-        className={`strip master ${consoleState?.button ? 'has-console' : ''}`}
-        // Right-click the Master strip to set up the console button (desktop only).
+        className="strip master"
+        // Right-click the Master strip to set up the console faders (desktop only).
         onContextMenu={consoleState ? (e) => showContextMenu(e, consoleMenu(consoleState)) : undefined}
       >
         {view === 'pad' ? (
@@ -661,7 +729,6 @@ export function Mixer(p: Props) {
             ↺
           </button>
         )}
-        <ConsoleButton />
         <div className="master-fader">
           <div className="master-meters">
             <div className="master-meter">
