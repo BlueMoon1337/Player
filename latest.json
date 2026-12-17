@@ -1,11 +1,11 @@
 {
-  "version": "1.4.25",
-  "notes": "- Console faders: right of the Master\n- Console faders: up to three X32 strips left of the Master",
-  "date": "2026-12-05T04:10:18.046Z",
+  "version": "1.4.26",
+  "notes": "- Custom bus colours, Cue muted by a Guide track, Guide in other languages, Left and Right\n- Mixer: tracks grouped by bus, colour-coded",
+  "date": "2026-12-17T23:57:30.519Z",
   "interface": {
-    "file": "Player-1.4.25-update.zip",
-    "sha512": "fff72b0c2c745a81e6d82bff6a35634473c5b2555a313e0cf0eaceea403d255da39b0553161c2034b3472a954ceb4ca395c75ee29d0f51720593caec8bad0de0",
+    "file": "Player-1.4.26-update.zip",
+    "sha512": "37bcc92db462a69c70f25368a8002608b665ba142bc31d73b8491f8cabed5286c357083fbdbaae317c0c07006a376f0e3df73ed1faec88aed34859d32679bb92",
     "electron": "44.7.0",
-    "signature": "9irAUGS3kq54LheBLArvF3oYsktqfZ3CH8CfS6H1Kg87Qy2Row7yDm0DneuQywTYz19Gp0FX9b6/cKM5r6DQAg=="
+    "signature": "HTbJ1m1rkA72vnxXLSOOL4BkJK6jBIKaFEl7W4Z7ZXSR1b6bBz7ZtFfPWibeE0nSYjtuId37s23TxoIbOwR6Bw=="
   }
 }
