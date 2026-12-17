@@ -214,7 +214,8 @@ export const TRACK_DEFAULTS: { name: string; bus: BusId }[] = (() => {
 
 const DEFAULT_BY_NAME = new Map(TRACK_DEFAULTS.map((t) => [t.name.toLowerCase(), t.bus]))
 
-const key = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
+// NFC: a name from a Mac's file name may spell “í” as “i” and an accent.
+const key = (name: string) => name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
 
 const own = (table: Record<string, string>, k: string) => Object.prototype.hasOwnProperty.call(table, k)
 
@@ -240,6 +241,13 @@ export function withoutEntry(table: Record<string, string>, name: string): Recor
 const GUESSES: [RegExp, BusId][] = [
   [/click/, 'click'],
   [/guide|\bcues?\b|^md\b/, 'guide'],
+  // "Guide" in other languages: Spanish and Portuguese (Guía, Guia, Voz Guía), Italian, Dutch,
+  // Romanian, Tagalog, Indonesian / Malay, Swahili, Polish, German (Ansagen, Leitstimme), Russian,
+  // Ukrainian, Korean, Japanese, Chinese, Hindi, Thai and Vietnamese.
+  [
+    /(?<![\p{L}\p{N}])(gu[ií]a|guida|gids|ghid|gabay|panduan|mwongozo|przewodnik|ansagen?|leitstimme|гид|гід|подсказки)(?![\p{L}\p{N}])|가이드|ガイド|引导|引導|指引|导唱|導唱|गाइड|ไกด์|hướng dẫn/u,
+    'guide',
+  ],
   [/\bfx\b|\bsfx\b|riser|sweep|impact/, 'fx'],
   [/\b(ag|ags|acoustic|ac gtr|nylon)\b/, 'ag'],
   [/\b(eg|egs|egtr|electric|e gtr|gtr|gtrs|guitar|guitars)\b/, 'eg'],

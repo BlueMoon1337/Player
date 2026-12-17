@@ -276,11 +276,13 @@ export function Mixer(p: Props) {
     !output
       ? undefined
       : state.autoPan
-        ? output === 'mono:0'
-          ? 'L'
-          : 'R'
-        : // Panning to a side means something on a pair of outputs, not on one.
-          [shortRoute(output), parseBus(output).kind === 'mono' ? null : side].filter(Boolean).join(' ') || undefined
+        ? side === 'B'
+          ? 'L R'
+          : output === 'mono:0'
+            ? 'L'
+            : 'R'
+        : // Panning to a side means something on a pair of outputs, not on one; both is the middle.
+          [shortRoute(output), parseBus(output).kind === 'mono' || side === 'B' ? null : side].filter(Boolean).join(' ') || undefined
 
   /** Left / Right ▸ for a fader: its side, or as usual (`usual` says what that is). */
   const sideMenu = (key: string, usual: string): MenuEntry => {
@@ -295,10 +297,11 @@ export function Mixer(p: Props) {
         { label: `${!own ? '✓ ' : ''}${usual}`, onClick: () => set(null) },
         { label: `${own === 'L' ? '✓ ' : ''}Left`, onClick: () => set('L') },
         { label: `${own === 'R' ? '✓ ' : ''}Right`, onClick: () => set('R') },
+        { label: `${own === 'B' ? '✓ ' : ''}Left and Right`, onClick: () => set('B') },
       ],
     }
   }
-  const sideName = (s: Side) => (s === 'L' ? 'Left' : 'Right')
+  const sideName = (s: Side) => (s === 'L' ? 'Left' : s === 'R' ? 'Right' : 'Left and Right')
   /** What a bus does when not put on a side. */
   const usualForBus = (id: BusId) => (state.autoPan ? `As Usual (${autoPanOutput(id) === 'mono:0' ? 'Left' : 'Right'})` : 'Both Sides')
   /** What a channel does when not put on a side itself: as its bus is put, else as usual. */
@@ -432,8 +435,29 @@ export function Mixer(p: Props) {
   const clickParts = state.channels.filter((c) => c.group === 'click' && c.id !== 'click' && c.id !== 'cues' && !(state.audioClick && generated.has(c.id)))
   // The spoken cues have a strip of their own beside the Click, while Guide Cue Language is on.
   const cueChannel = state.channels.find((c) => c.id === 'cues')
+  // A song with its own Guide track mutes the Cue (it would talk over the guide): tapping the name
+  // lets the cues play over it, for this song.
+  const cueExtra = (c: EngineState['channels'][number]): Partial<StripProps> => {
+    if (!state.guideTrack) return {}
+    const over = !state.cueGuided
+    return {
+      mute: c.settings.mute || state.cueGuided,
+      className: `click cue ${state.cueGuided ? 'guided' : ''}`,
+      title: state.cueGuided
+        ? 'Cue: muted, because this song has its own Guide track. Click the name to hear the cues over it.'
+        : `Cue: playing over this song's Guide track${c.settings.mute ? ' (muted)' : ''}. Click the name to mute it again.`,
+      onMute: () => {
+        if (state.cueGuided) {
+          engine.setCuesOverGuide(true)
+          if (c.settings.mute) engine.setChannel(c.id, { mute: false })
+        } else if (over) engine.setCuesOverGuide(false)
+      },
+    }
+  }
   const cueStrip =
-    cueChannel && settings.cueLanguage !== 'off' ? <div className="strip-group cue-group">{channelStrip(cueChannel, 'cue')}</div> : null
+    cueChannel && settings.cueLanguage !== 'off' ? (
+      <div className="strip-group cue-group">{channelStrip(cueChannel, 'cue', cueExtra(cueChannel))}</div>
+    ) : null
   // With Auto Pan on, the tracks that go to the in-ears (the guide) sit next to the click.
   const inEar = (c: EngineState['channels'][number]) => state.autoPan && c.output === 'mono:0'
   const stems = state.channels

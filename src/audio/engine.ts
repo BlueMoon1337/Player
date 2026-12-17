@@ -124,6 +124,10 @@ export interface EngineState {
   }[]
   /** Spoken section cues are made for the loaded song. */
   cues: boolean
+  /** The Cue is muted because the song has its own Guide track (setCuesOverGuide lets it play). */
+  cueGuided: boolean
+  /** The loaded song has a track on the Guide bus. */
+  guideTrack: boolean
   /** Auto Pan is on: click and guide out 1 (left), tracks out 2 (right). */
   autoPan: boolean
   /** Settings ▸ MIDI Out. */
@@ -139,8 +143,12 @@ export interface EngineState {
   audioClick: boolean
 }
 
-/** A fader put on one side: out the left or right output with Auto Pan, else panned hard there. */
-export type Side = 'L' | 'R'
+/**
+ * A fader put on one side: out the left or right output with Auto Pan, else panned hard there.
+ * 'B' is both: with Auto Pan, out the left and the right outputs (the in-ears and front of house);
+ * without, in the middle of its pair as usual.
+ */
+export type Side = 'L' | 'R' | 'B'
 
 /**
  * Whose side a setting is: a track by its own name (every song), the Click and the Cue by their
@@ -349,6 +357,27 @@ export class Engine {
     this.regenerateClick()
   }
 
+  /** The song has a track on the Guide bus (its own spoken guide), so the Cue stays quiet. */
+  private hasGuideTrack() {
+    for (const c of this.channels.values()) if (c.fromSong && c.group === 'stem' && c.busGroup === 'guide') return true
+    return false
+  }
+
+  /** Cues let play over the song's Guide track anyway (the Cue strip's name, tapped), for this song. */
+  private cuesOverGuide = false
+
+  private cueGuided() {
+    return !this.cuesOverGuide && this.hasGuideTrack()
+  }
+
+  /** Lets the spoken cues play over this song's Guide track, or mutes them for it again. */
+  setCuesOverGuide(on: boolean) {
+    if (on === this.cuesOverGuide) return
+    this.cuesOverGuide = on
+    this.applyGains()
+    this.emit()
+  }
+
   /** The spoken cues for the loaded song (null: none). */
   setCues(buffer: AudioBuffer | null) {
     const ch = this.channels.get('cues')!
@@ -387,7 +416,12 @@ export class Engine {
 
   private sideSetting(key: string): Side | null {
     const v = entryOf(this.sides, key)
-    return v === 'L' || v === 'R' ? v : null
+    return v === 'L' || v === 'R' || v === 'B' ? v : null
+  }
+
+  /** Both of Auto Pan's outputs, for a fader put on both sides. */
+  private bothSides(side: Side | null) {
+    return side === 'B' && this.autoPanning
   }
 
   /**
@@ -403,6 +437,7 @@ export class Engine {
   /** A bus's output, with its side when Auto Pan is splitting the outputs. */
   private groupRoute(id: BusId): Bus {
     const side = this.sideSetting(`bus:${id}`)
+    if (side === 'B' && this.autoPanning) return 'main'
     return side && this.autoPanning ? (side === 'L' ? 'mono:0' : 'mono:1') : this.busRoute(id)
   }
 
@@ -610,6 +645,8 @@ export class Engine {
     if (ch.group === 'click' && ch.id !== 'click' && ch.id !== 'cues') return null
     // Put on a side: out that side's output while Auto Pan splits them (else panned, in route()).
     const side = this.sideOf(ch)
+    // Both sides: out 1 and 2 (shown as Main; route() feeds the two outputs).
+    if (side === 'B' && this.autoPanning) return 'main'
     if (side && this.autoPanning) return side === 'L' ? 'mono:0' : 'mono:1'
     if (ch.id === 'cues') return this.busRoute('guide')
     return this.busRoute(ch.id === 'click' ? 'click' : (ch.busGroup ?? 'aux'))
@@ -625,8 +662,12 @@ export class Engine {
     }
     const bus = this.channelOutput(ch)!
     const side = this.sideOf(ch)
-    if (parseBus(bus).kind === 'mono') ch.gain.connect(this.output(bus).input)
-    else if (side) {
+    if (this.bothSides(side)) {
+      // Each of Auto Pan's outputs mixes what it's sent to mono: the whole track out of both.
+      ch.gain.connect(this.output('mono:0').input)
+      ch.gain.connect(this.output('mono:1').input)
+    } else if (parseBus(bus).kind === 'mono') ch.gain.connect(this.output(bus).input)
+    else if (side === 'L' || side === 'R') {
       ch.gain.connect(ch.fold)
       ch.fold.connect(ch.sideMerger, 0, side === 'L' ? 0 : 1)
       ch.sideMerger.connect(this.output(bus).input)
@@ -739,11 +780,14 @@ export class Engine {
     const stemSolo = all.some((c) => (c.group === 'stem' || cue(c)) && (c.settings.solo || (!onClickBus(c) && !cue(c) && grp(c)?.solo)))
     const clickSolo = this.channels.get('click')?.settings.solo ?? false
     const partSolo = all.some((c) => c.group === 'click' && c.id !== 'click' && !cue(c) && c.settings.solo)
+    const guided = this.cueGuided()
     const now = this.ctx.currentTime
     for (const ch of all) {
       const s = ch.settings
       const g = grp(ch)
       let on = !s.mute && !g?.mute && !(this.hideReference && ch.group === 'stem' && isReferenceName(ch.name))
+      // The song's own Guide track says the sections: the spoken cues would talk over it.
+      if (cue(ch)) on &&= !guided
       if (onClickBus(ch)) on &&= !stemSolo || s.solo || clickSolo
       else if (ch.group === 'stem' || cue(ch)) on &&= stemSolo ? s.solo || !!g?.solo : !clickSolo
       else if (ch.id !== 'click') on &&= !partSolo || s.solo
@@ -869,6 +913,7 @@ export class Engine {
     // Bus settings and the master level may be kept per song; the cues are made for each song.
     this.groups.clear()
     this.channels.get('cues')!.buffer = null
+    this.cuesOverGuide = false
     if (this.songMaster) this.reloadMaster()
     for (const stem of song.stems) {
       // A click stem (e.g. MultiTracks' Click Track) joins the click group and feeds the Click bus.
@@ -1624,6 +1669,8 @@ export class Engine {
         }
       }),
       cues: !!this.channels.get('cues')?.buffer,
+      cueGuided: this.cueGuided(),
+      guideTrack: this.hasGuideTrack(),
       autoPan: this.autoPanning,
       midiOut: this.midiOut,
       groups: this.groupList(),
