@@ -281,6 +281,53 @@ export function busName(id: string, names: Record<string, string>, short = false
   return names[id]?.trim() || (short && bus && 'short' in bus ? bus.short : bus?.name) || id
 }
 
+/** The colours a bus can be given (right-click ▸ Bus Color, or Settings ▸ Buses). */
+export const BUS_PALETTE: { name: string; color: string }[] = [
+  { name: 'Red', color: '#dc2626' },
+  { name: 'Rose', color: '#e11d48' },
+  { name: 'Orange', color: '#ea580c' },
+  { name: 'Amber', color: '#d97706' },
+  { name: 'Yellow', color: '#ca8a04' },
+  { name: 'Lime', color: '#65a30d' },
+  { name: 'Green', color: '#16a34a' },
+  { name: 'Teal', color: '#0d9488' },
+  { name: 'Cyan', color: '#0891b2' },
+  { name: 'Blue', color: '#2563eb' },
+  { name: 'Indigo', color: '#6366f1' },
+  { name: 'Purple', color: '#7c3aed' },
+  { name: 'Fuchsia', color: '#c026d3' },
+  { name: 'Pink', color: '#db2777' },
+  { name: 'Gray', color: '#64748b' },
+]
+
+/** Each bus's colour until another is chosen: the rhythm section warm, keys green, guitars blue… */
+export const DEFAULT_BUS_COLORS: Record<BusId, string> = {
+  click: '#64748b',
+  guide: '#0891b2',
+  drums: '#dc2626',
+  percussion: '#ea580c',
+  loops: '#d97706',
+  bass: '#ca8a04',
+  piano: '#65a30d',
+  keys: '#16a34a',
+  eg: '#2563eb',
+  ag: '#0d9488',
+  strings: '#6366f1',
+  horns: '#e11d48',
+  pad: '#0d9488',
+  vocals: '#db2777',
+  fx: '#7c3aed',
+  aux: '#c026d3',
+}
+
+const isColor = (c: unknown): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
+
+/** A bus's colour: the one chosen for it (Settings ▸ Buses), else its default. */
+export function busColor(id: string, colors: Record<string, string>): string {
+  const own = colors[id]
+  return isColor(own) ? own.toLowerCase() : (DEFAULT_BUS_COLORS[id as BusId] ?? '#64748b')
+}
+
 /** The output a bus goes to; Main 1/2 unless routed in Settings ▸ Buses. */
 export function busOutput(id: string, outputs: Record<string, string>): Bus {
   return outputs[id] ? normalizeBus(outputs[id]) : 'main'

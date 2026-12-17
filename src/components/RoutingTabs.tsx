@@ -10,6 +10,7 @@ import {
   TRACK_BUSES,
   TRACK_DEFAULTS,
   autoPanOutput,
+  busColor,
   busName,
   busOutput,
   defaultTrackBus,
@@ -19,6 +20,7 @@ import {
 import { type Bus, busOptions, busTopChannel } from '../audio/types'
 import { entryOf, getSettings, setSetting, useSettings } from '../settings'
 import { alertDialog, confirmDialog, promptDialog, showContextMenu } from './Ask'
+import { busColorEntry, busColorItems } from './busColorMenu'
 
 /** Auto Pan decides the outputs on a stereo device; routing waits until it's off. */
 export const busSettingsLocked = () =>
@@ -231,6 +233,16 @@ export function BusesTab({ state }: { state: EngineState }) {
           <button className="small" onClick={() => void rename(open)}>
             Rename…
           </button>
+          <button
+            className="small set-color-btn"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              showContextMenu({ clientX: r.left, clientY: r.bottom + 4, preventDefault() {} }, busColorItems(open))
+            }}
+          >
+            <span className="ctx-swatch" style={{ background: busColor(open, s.busColors) }} aria-hidden="true" />
+            Color…
+          </button>
         </div>
         <p className="set-sub-desc">
           The output of this {state.outputCount}-output device that {busName(open, s.busNames)} plays out of.
@@ -303,9 +315,15 @@ export function BusesTab({ state }: { state: EngineState }) {
                 } else if (locked) void busSettingsLocked()
                 else setOpen(b.id)
               }}
-              onContextMenu={(e) => showContextMenu(e, [{ label: 'Rename…', onClick: () => void rename(b.id) }])}
+              onContextMenu={(e) => showContextMenu(e, [{ label: 'Rename…', onClick: () => void rename(b.id) }, busColorEntry(b.id, 'Color')])}
             >
               {picking && <span className={`set-pick ${on ? 'on' : ''}`} aria-hidden="true" />}
+              <span
+                className="set-bus-color"
+                style={{ background: busColor(b.id, s.busColors) }}
+                title="Right-click for its colour"
+                aria-hidden="true"
+              />
             </LinkRow>
           )
         }}

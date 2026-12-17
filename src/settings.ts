@@ -42,6 +42,8 @@ export interface Settings {
   busOutputs: Record<string, string>
   /** Settings ▸ Buses: buses given another name. */
   busNames: Record<string, string>
+  /** Buses given another colour than their own (right-click ▸ Bus Color, or Settings ▸ Buses), by bus id: "#2563eb". */
+  busColors: Record<string, string>
   /**
    * Faders given another name (right-click ▸ Rename): a track by its own name, in every song;
    * the click's parts and the Cue by their channel ("@click", "@cues"…). Only the label changes:
@@ -75,6 +77,7 @@ const DEFAULTS: Settings = {
   trackBuses: {},
   busOutputs: {},
   busNames: {},
+  busColors: {},
   trackNames: {},
   faderSides: {},
 }

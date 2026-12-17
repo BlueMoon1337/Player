@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type Engine, type EngineState, type GroupSettings, type LoopMode, type Side, busSideKey, faderToDb, sideKey } from '../audio/engine'
 import { beatAt } from '../audio/grid'
 import { PAD_SOUNDS, type ImportedPad, type PadPlayer } from '../audio/pad'
-import { type BusId, TRACK_BUSES, autoPanOutput, busName, defaultTrackBus } from '../audio/routing'
+import { BUSES, type BusId, TRACK_BUSES, autoPanOutput, busColor, busName, defaultTrackBus } from '../audio/routing'
+import { busColorEntry } from './busColorMenu'
 import { type Bus, type ChannelSettings, type Song, busLabel, busOptions, parseBus, sectionIndexAt } from '../audio/types'
 import { type MenuEntry, confirmDialog, promptDialog, showContextMenu } from './Ask'
 import { busSettingsLocked } from './RoutingTabs'
@@ -415,7 +416,7 @@ export function Mixer(p: Props) {
           { label: s.mute ? 'Unmute' : 'Mute', onClick: () => set({ mute: !s.mute }) },
           { label: s.solo ? 'Unsolo' : 'Solo', onClick: () => set({ solo: !s.solo }) },
           { label: 'Reset Volume', onClick: () => set({ volume: 0.75 }) },
-          ...(c.group === 'stem' ? (['separator', ...trackMenu(c.name, c.busGroup)] as MenuEntry[]) : []),
+          ...(c.group === 'stem' ? (['separator', ...trackMenu(c.name, c.busGroup), busColorEntry(c.busGroup ?? 'aux')] as MenuEntry[]) : []),
           ...(c.id === 'click' ? (['separator', ...outputMenu('click', c.output)] as MenuEntry[]) : []),
           ...(c.group === 'stem' || c.id === 'click' || c.id === 'cues' ? (['separator', sideMenu(sideKey(c), usualFor(c))] as MenuEntry[]) : []),
           ...renameItems(c),
@@ -558,7 +559,10 @@ export function Mixer(p: Props) {
       <div className="mixer-strips buses-view">
         {clickBus && (
           // The Click bus: the click, and any track routed to it (a reference, say), behind its ›.
-          <div className={`strip-group click-group ${onClickBus.length && openBuses.has('click') ? 'open' : ''}`}>
+          <div
+            className={`strip-group click-group ${onClickBus.length && openBuses.has('click') ? 'open' : ''}`}
+            style={{ ['--bus-color' as string]: busColor('click', settings.busColors) }}
+          >
             {channelStrip(
               clickBus,
               'bus',
@@ -591,7 +595,11 @@ export function Mixer(p: Props) {
                 .map((id) => state.channels.find((c) => c.id === id)!)
                 .filter((c) => c && (settings.referenceTrack || !c.reference))
               return (
-                <div key={g.id} className={`bus-wrap ${open ? 'open' : ''}`}>
+                <div
+                  key={g.id}
+                  className={`bus-wrap ${open ? 'open' : ''}`}
+                  style={{ ['--bus-color' as string]: busColor(g.id, settings.busColors) }}
+                >
                   <Strip
                     id={`bus:${g.id}`}
                     name={name}
@@ -623,6 +631,7 @@ export function Mixer(p: Props) {
                       ...outputMenu(g.id, g.output),
                       sideMenu(`bus:${g.id}`, usualForBus(g.id)),
                       'separator',
+                      busColorEntry(g.id, 'Color'),
                       { label: 'Rename…', onClick: () => void renameBus(g.id) },
                     ]}
                   />
@@ -637,10 +646,51 @@ export function Mixer(p: Props) {
       </div>
     )
   } else {
+    // The tracks side by side by bus, in the buses' order (Drums, Percussion, Loops, Bass…), each
+    // bus under a band in its colour; within a bus, in the song's own order.
+    const blocks: { id: BusId; tracks: typeof stems }[] = []
+    for (const c of stems) {
+      const id = c.busGroup ?? 'aux'
+      const block = blocks.find((b) => b.id === id)
+      if (block) block.tracks.push(c)
+      else blocks.push({ id, tracks: [c] })
+    }
+    const order = (id: BusId) => BUSES.findIndex((b) => b.id === id)
+    blocks.sort((a, b) => order(a.id) - order(b.id))
+    const blockMenu = (id: BusId): MenuEntry[] => [
+      busColorEntry(id, 'Color'),
+      'separator',
+      { label: 'Rename Bus…', onClick: () => void renameBus(id) },
+      { label: 'Buses…', onClick: () => p.onRouting('buses') },
+    ]
     main = (
       <div className="mixer-strips">
         {clickAndCue}
-        <div className="strip-group stem-group">{stems.length ? stems.map((c) => channelStrip(c)) : empty}</div>
+        {stems.length ? (
+          <div className="strip-group stem-group by-bus">
+            {blocks.map((b) => {
+              const name = busName(b.id, settings.busNames)
+              return (
+                <div key={b.id} className="bus-block" style={{ ['--bus-color' as string]: busColor(b.id, settings.busColors) }}>
+                  <button
+                    className="bus-block-head"
+                    title={`${name} bus: ${b.tracks.length} track${b.tracks.length === 1 ? '' : 's'}. Click for its colour and name.`}
+                    onClick={(e) => showContextMenu(e, blockMenu(b.id))}
+                    onContextMenu={(e) => {
+                      e.stopPropagation()
+                      showContextMenu(e, blockMenu(b.id))
+                    }}
+                  >
+                    <span className="bus-block-name">{busName(b.id, settings.busNames, b.tracks.length === 1)}</span>
+                  </button>
+                  <div className="bus-block-strips">{b.tracks.map((c) => channelStrip(c))}</div>
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <div className="strip-group stem-group">{empty}</div>
+        )}
       </div>
     )
   }

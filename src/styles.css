@@ -724,6 +724,65 @@ button.small {
 .bus-wrap.open {
   padding-right: 0;
 }
+
+/* The tracks grouped by bus (the Mixer view): a band in the bus's colour, with its name, over its tracks. */
+.stem-group.by-bus {
+  gap: 8px;
+  padding-top: 4px;
+  padding-left: 6px;
+}
+.bus-block {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
+  border-radius: 6px 6px 0 0;
+  background: linear-gradient(color-mix(in srgb, var(--bus-color) 14%, transparent), transparent 60%);
+}
+.bus-block-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 16px;
+  min-width: 0;
+  padding: 0 6px;
+  border: none;
+  border-top: 3px solid var(--bus-color);
+  border-radius: 4px 4px 0 0;
+  background: none;
+  color: var(--bus-color);
+  filter: brightness(1.35);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bus-block-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bus-block-strips {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  min-height: 0;
+  padding-top: 2px;
+}
+/* The Buses view: each bus's colour along its top, over it and its tracks. */
+.bus-wrap {
+  border-top: 3px solid var(--bus-color, transparent);
+  margin-top: -7px;
+  padding-top: 4px;
+}
+.click-group[style] > .strip:first-child {
+  border-top: 3px solid var(--bus-color);
+  margin-top: -7px;
+  padding-top: 4px;
+}
 .empty {
   display: grid;
   place-items: center;
@@ -928,6 +987,10 @@ button.small {
 .strip.cyan .fader-cap::after,
 .strip.master .fader-cap::after {
   background: #5ec8e5;
+}
+/* A track's cap line in its bus's colour. */
+.strip.stem:not(.cyan):not(.muted):not(.bus-muted) .fader-cap::after {
+  background: var(--bus-color, #ececee);
 }
 
 /* Master: Main 1/2 meters beside the fader. */
@@ -3462,6 +3525,18 @@ button.smap-btn:hover {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.set-bus-color {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+.set-color-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .ctx-swatch {
   width: 11px;
