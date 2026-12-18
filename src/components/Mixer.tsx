@@ -416,7 +416,18 @@ export function Mixer(p: Props) {
         meter={meter(c.group === 'click' && c.id !== 'cues' ? () => clickMeter(engine, c.id) : () => engine.meter(c.id))}
         route={routeTag(c.output, c.side)}
         menu={() => [
-          { label: s.mute ? 'Unmute' : 'Mute', onClick: () => set({ mute: !s.mute }) },
+          // The Cue, muted for a song with its own Guide track: as its name does.
+          c.id === 'cues' && state.guideTrack
+            ? state.cueGuided
+              ? {
+                  label: 'Play Over the Guide Track',
+                  onClick: () => {
+                    engine.setCuesOverGuide(true)
+                    if (s.mute) set({ mute: false })
+                  },
+                }
+              : { label: 'Mute for the Guide Track', onClick: () => engine.setCuesOverGuide(false) }
+            : { label: s.mute ? 'Unmute' : 'Mute', onClick: () => set({ mute: !s.mute }) },
           { label: s.solo ? 'Unsolo' : 'Solo', onClick: () => set({ solo: !s.solo }) },
           { label: 'Reset Volume', onClick: () => set({ volume: 0.75 }) },
           ...(c.group === 'stem' ? (['separator', ...trackMenu(c.name, c.busGroup), busColorEntry(c.busGroup ?? 'aux')] as MenuEntry[]) : []),

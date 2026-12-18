@@ -3,7 +3,7 @@
  * output of the audio device each bus goes to.
  */
 import { useMemo, useState } from 'react'
-import type { EngineState } from '../audio/engine'
+import { type EngineState, busSideKey } from '../audio/engine'
 import {
   BUSES,
   type BusId,
@@ -208,6 +208,11 @@ export function BusesTab({ state }: { state: EngineState }) {
   const options = busOptions(state.outputCount)
 
   const outputOf = (id: BusId): Bus => (locked ? autoPanOutput(id) : busOutput(id, s.busOutputs))
+  /** Under Auto Pan: the output, or outputs, a bus put on a side in the mixer (Left / Right) goes out of. */
+  const autoPanText = (id: BusId) => {
+    const side = entryOf(s.faderSides, busSideKey(id))
+    return side === 'B' ? '1 + 2' : side === 'L' ? '1' : side === 'R' ? '2' : outputLabel(autoPanOutput(id))
+  }
   const setOutputs = (ids: Iterable<BusId>, bus: Bus) => {
     const next = { ...getSettings().busOutputs }
     for (const id of ids) next[id] = bus
@@ -305,7 +310,7 @@ export function BusesTab({ state }: { state: EngineState }) {
             <LinkRow
               key={b.id}
               name={busName(b.id, s.busNames)}
-              value={locked ? outputLabel(outputOf(b.id)) : outputText(outputOf(b.id), state.outputCount)}
+              value={locked ? autoPanText(b.id) : outputText(outputOf(b.id), state.outputCount)}
               onClick={() => {
                 if (picking) {
                   const next = new Set(picking)

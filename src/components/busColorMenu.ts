@@ -19,49 +19,41 @@ if (typeof window !== 'undefined')
     true,
   )
 
+/** The hidden colour input the picker belongs to: one, kept, so none pile up. */
+let input: HTMLInputElement | null = null
+/** Who the picker is choosing for now. */
+let onPicked: ((color: string) => void) | null = null
+
 /**
- * The system's colour picker (a colour wheel or grid, with an eyedropper and hex), for any colour:
- * `onPick` follows it as it changes, so the mixer shows the colour while it's being chosen.
+ * The system's colour picker (a colour square and hue bar, with an eyedropper and RGB / hex), for
+ * any colour: `onPick` follows it as it changes, so the mixer shows the colour while it's chosen.
+ * The page keeps the keyboard: the hidden input gives up focus once the picker is open, so a
+ * picker closed with Escape doesn't leave Space and the other shortcuts going to it.
  */
 export function pickColor(initial: string, onPick: (color: string) => void) {
-  const input = document.createElement('input')
-  input.type = 'color'
+  if (!input) {
+    input = document.createElement('input')
+    input.type = 'color'
+    input.tabIndex = -1
+    input.setAttribute('aria-hidden', 'true')
+    Object.assign(input.style, { position: 'fixed', width: '1px', height: '1px', opacity: '0', pointerEvents: 'none' })
+    input.addEventListener('input', () => onPicked?.(input!.value.toLowerCase()))
+    input.addEventListener('change', () => onPicked?.(input!.value.toLowerCase()))
+    document.body.append(input)
+  }
+  onPicked = onPick
   input.value = initial
-  input.tabIndex = -1
-  input.setAttribute('aria-hidden', 'true')
-  Object.assign(input.style, {
-    position: 'fixed',
-    left: `${Math.max(0, Math.min(lastX, innerWidth - 20))}px`,
-    top: `${Math.max(0, Math.min(lastY, innerHeight - 20))}px`,
-    width: '1px',
-    height: '1px',
-    opacity: '0',
-    pointerEvents: 'none',
-  })
-  let done = false
-  const finish = () => {
-    if (done) return
-    done = true
-    // After the picker has closed (removing it while it's open would close it at once).
-    setTimeout(() => input.remove(), 0)
-  }
-  input.addEventListener('input', () => onPick(input.value.toLowerCase()))
-  input.addEventListener('change', () => {
-    onPick(input.value.toLowerCase())
-    finish()
-  })
-  input.addEventListener('blur', finish)
-  document.body.append(input)
+  // By the menu it was chosen from.
+  input.style.left = `${Math.max(0, Math.min(lastX, innerWidth - 20))}px`
+  input.style.top = `${Math.max(0, Math.min(lastY, innerHeight - 20))}px`
+  // Focused for the picker to open by it; then the page has the keyboard back (the picker stays).
   input.focus()
-  if ('showPicker' in input) {
-    try {
-      input.showPicker()
-      return
-    } catch {
-      /* falls through to click() */
-    }
+  try {
+    input.showPicker()
+  } catch {
+    input.click()
   }
-  input.click()
+  input.blur()
 }
 
 export function busColorItems(id: BusId): MenuItem[] {
