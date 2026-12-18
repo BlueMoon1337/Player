@@ -121,7 +121,7 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
   const playhead = useRef<HTMLDivElement>(null)
   const labels = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const grid = useSettings().waveformGrid
+  const { waveformGrid: grid, sectionColors } = useSettings()
   /** Width of the visible part; the song's full width is VISIBLE_SECONDS to this. */
   const [viewW, setViewW] = useState(1000)
   const handScrollUntil = useRef(0)
@@ -206,7 +206,7 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
     const ro = new ResizeObserver(draw)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [song, peaks, version, editing, grid])
+  }, [song, peaks, version, editing, grid, sectionColors])
 
   // Playhead + active section highlight run on rAF without re-rendering React. While playing the
   // view follows the playhead; when stopped, it only moves to show a playhead that jumped out of view.
@@ -561,7 +561,7 @@ function sectionMenu(song: Song, i: number, engine: Engine, edit: Edit, looping:
           (name) => name && edit('Rename Section', () => (s.name = name)),
         ),
     },
-    { label: 'Color', swatch: colorOf(s), submenu: sectionColorItems(s, edit) },
+    { label: `Color of “${s.name}”`, swatch: colorOf(s), submenu: sectionColorItems(s.name) },
     {
       label: 'Move Start to Playhead',
       disabled: i === 0 || !canMoveTo(engine.position),

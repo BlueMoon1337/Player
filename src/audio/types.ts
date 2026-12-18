@@ -12,7 +12,10 @@ export interface Section {
    * stops there (arrangement.ts). Only the first section with one counts.
    */
   fadeOut?: number
-  /** A colour chosen for it ("#ea580c"), one of SECTION_PALETTE; unset, it's coloured by its name (sectionColor). */
+  /**
+   * A colour chosen for this section alone, by versions before colours went by name. Read once,
+   * to carry it over to its name (settings adoptSectionColors); colours now go by name (colorOf).
+   */
   color?: string
 }
 
@@ -200,9 +203,30 @@ export const SECTION_PALETTE: { name: string; color: string }[] = [
 /** A colour a section may keep: "#" and six hex digits. */
 export const isSectionColor = (c: unknown): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
 
-/** A section's colour: the one chosen for it, else its name's (sectionColor). */
-export function colorOf(s: Pick<Section, 'name' | 'color'>): string {
-  return isSectionColor(s.color) ? s.color : sectionColor(s.name)
+/** A section name as colours are kept by it: "Verse 1", " verse  1" and "VERSE 1" are one. */
+export const sectionNameKey = (name: string) => name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
+
+/** The colours chosen for section names (Settings ▸ Sections), by sectionNameKey. */
+let nameColors = new Map<string, string>()
+
+/** Settings hands over the colours chosen for section names whenever they change. */
+export function setSectionNameColors(table: Record<string, string>) {
+  nameColors = new Map(
+    Object.entries(table)
+      .filter(([, c]) => isSectionColor(c))
+      .map(([name, c]) => [sectionNameKey(name), c.toLowerCase()]),
+  )
+}
+
+/** The colour chosen for a section name, or null when it's coloured automatically. */
+export const nameColor = (name: string): string | null => nameColors.get(sectionNameKey(name)) ?? null
+
+/**
+ * A section's colour, which goes by its name: every "Verse 1", in every song and setlist, is the
+ * colour chosen for "Verse 1" (Settings ▸ Sections, or a section's Color), else its kind's.
+ */
+export function colorOf(s: Pick<Section, 'name'>): string {
+  return nameColor(s.name) ?? sectionColor(s.name)
 }
 
 /** Section types offered when adding one; the numbered ones count up (Verse 1, Verse 2…). */

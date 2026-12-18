@@ -3,6 +3,7 @@
  * browser profile's storage and read through useSettings() / getSettings().
  */
 import { useSyncExternalStore } from 'react'
+import { isSectionColor, sectionNameKey, setSectionNameColors } from './audio/types'
 
 export type ClickSound = 'classic' | 'woodblock' | 'hihat' | 'beep'
 /** Spoken section cues: off (the song's own Guide track gives them), or a language and voice. */
@@ -42,6 +43,11 @@ export interface Settings {
   busOutputs: Record<string, string>
   /** Settings ▸ Buses: buses given another name. */
   busNames: Record<string, string>
+  /**
+   * Section colours, by section name as first written ("Verse 1": "#2563eb"): every section with
+   * that name, in every song and setlist (Settings ▸ Sections, or a section's Color).
+   */
+  sectionColors: Record<string, string>
   /** Buses given another colour than their own (right-click ▸ Bus Color, or Settings ▸ Buses), by bus id: "#2563eb". */
   busColors: Record<string, string>
   /**
@@ -78,6 +84,7 @@ const DEFAULTS: Settings = {
   busOutputs: {},
   busNames: {},
   busColors: {},
+  sectionColors: {},
   trackNames: {},
   faderSides: {},
 }
@@ -119,6 +126,7 @@ function load(): Settings {
 }
 
 let settings = load()
+setSectionNameColors(settings.sectionColors)
 const listeners = new Set<() => void>()
 
 export const getSettings = () => settings
@@ -126,6 +134,7 @@ export const getSettings = () => settings
 export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
   if (settings[key] === value) return
   settings = { ...settings, [key]: value }
+  if (key === 'sectionColors') setSectionNameColors(settings.sectionColors)
   try {
     localStorage.setItem(KEY, JSON.stringify(settings))
   } catch {
@@ -142,4 +151,40 @@ export function useSettings(): Settings {
     },
     () => settings,
   )
+}
+
+const ADOPTED_KEY = 'player.prefs.sectionColorsAdopted'
+
+/**
+ * Once, from versions where a colour was chosen for one section at a time: each name takes the
+ * colour its sections were most often given (where none has been chosen for the name), so what
+ * was chosen before shows on every section of that name.
+ */
+export function adoptSectionColors(sections: Iterable<{ name: string; color?: string }>) {
+  try {
+    if (localStorage.getItem(ADOPTED_KEY)) return
+  } catch {
+    return
+  }
+  const counts = new Map<string, { name: string; colors: Map<string, number> }>()
+  for (const s of sections) {
+    if (!isSectionColor(s.color) || !s.name.trim()) continue
+    const key = sectionNameKey(s.name)
+    let e = counts.get(key)
+    if (!e) counts.set(key, (e = { name: s.name.trim(), colors: new Map() }))
+    const c = s.color.toLowerCase()
+    e.colors.set(c, (e.colors.get(c) ?? 0) + 1)
+  }
+  const table = { ...settings.sectionColors }
+  const have = new Set(Object.keys(table).map(sectionNameKey))
+  for (const [key, e] of counts) {
+    if (have.has(key)) continue
+    table[e.name] = [...e.colors].sort((a, b) => b[1] - a[1])[0][0]
+  }
+  if (Object.keys(table).length !== Object.keys(settings.sectionColors).length) setSetting('sectionColors', table)
+  try {
+    localStorage.setItem(ADOPTED_KEY, '1')
+  } catch {
+    /* storage unavailable */
+  }
 }

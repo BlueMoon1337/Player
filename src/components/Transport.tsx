@@ -25,12 +25,16 @@ interface Props {
   updateReady?: boolean
 }
 
-/** "00:00": minutes and seconds, always two digits each, for the big display. */
+/**
+ * "01:57:250": minutes, seconds and milliseconds, as section times are written (Song Settings ▸
+ * Sections), for the big display. Rounded down, so it never reads a moment ahead of the music.
+ */
 function bigTime(sec: number) {
   if (!isFinite(sec) || sec < 0) sec = 0
-  const m = Math.floor(sec / 60)
-  const s = Math.floor(sec % 60)
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+  const ms = Math.floor(sec * 1000)
+  const m = Math.floor(ms / 60000)
+  const s = Math.floor((ms % 60000) / 1000)
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}:${String(ms % 1000).padStart(3, '0')}`
 }
 
 /** Time display: where the song is now (large), and its start / end points (small). */
@@ -52,7 +56,7 @@ function TimeDisplay({ engine, song }: { engine: Engine; song: Song | null }) {
   return (
     <div className="t-tile t-time" aria-label="Song position">
       <span className="t-time-big" ref={el}>
-        00:00
+        00:00:000
       </span>
       <span className="t-time-small">{song ? `${formatTime(0)} / ${formatTime(playedLength(song))}` : '–:–– / –:––'}</span>
     </div>

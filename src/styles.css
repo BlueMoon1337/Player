@@ -149,17 +149,18 @@ button.t-tile:active:not(:disabled) {
   padding-top: 4px;
 }
 .t-time {
-  width: 156px;
+  width: 176px;
   flex-direction: column;
   gap: 2px;
   background: #121316;
   font-variant-numeric: tabular-nums;
 }
 .t-time-big {
-  font-size: 30px;
+  font-size: 28px;
   line-height: 1;
   color: #f4f5f7;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 .t-time-small {
   font-size: 14px;
@@ -1406,10 +1407,10 @@ button.small {
     display: none;
   }
   .t-time {
-    width: 104px;
+    width: 120px;
   }
   .t-time-big {
-    font-size: 22px;
+    font-size: 18px;
   }
   .t-time-small {
     font-size: 11px;

@@ -4,12 +4,12 @@ import { desktop } from '../platform'
 import { type ConsoleTarget, type ExportFormat, MAX_CONSOLE_FADERS } from '../platform/types'
 import { type ClickSound, type CueLanguage, setSetting, useSettings } from '../settings'
 import { useAudioDevices } from './Panels'
-import { BusesTab, TracksTab } from './RoutingTabs'
+import { BusesTab, SectionsTab, TracksTab } from './RoutingTabs'
 import { confirmDialog, isMenuOpen } from './Ask'
 import { modelName, pickConsoleStrips, targetLabel, useConsoleState } from './ConsoleFaders'
 import { pairWithLumen, useLumenState } from './LumenBoxes'
 
-export type SettingsTab = 'general' | 'tracks' | 'buses' | 'console' | 'about'
+export type SettingsTab = 'general' | 'tracks' | 'buses' | 'sections' | 'console' | 'about'
 
 interface Props {
   tab: SettingsTab
@@ -532,6 +532,7 @@ export function SettingsDialog(p: Props) {
                 ['general', 'General'],
                 ['tracks', 'Tracks'],
                 ['buses', 'Buses'],
+                ['sections', 'Sections'],
                 ...(desktop ? [['console', 'Connections']] : []),
                 ['about', 'About'],
               ] as [SettingsTab, string][]
@@ -549,6 +550,7 @@ export function SettingsDialog(p: Props) {
           {tab === 'general' && general}
           {tab === 'tracks' && <TracksTab state={p.state} />}
           {tab === 'buses' && <BusesTab state={p.state} />}
+          {tab === 'sections' && <SectionsTab />}
           {tab === 'console' && desktop && <ConsoleTab />}
           {tab === 'about' && about}
         </div>

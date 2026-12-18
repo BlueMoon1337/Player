@@ -4,6 +4,7 @@
  * or removed; + Add Songs saves songs already in the library.
  */
 import { useEffect, useMemo, useState } from 'react'
+import { useSettings } from '../settings'
 import { type Song, colorOf, formatTime } from '../audio/types'
 import { coverFallback } from '../audio/synth'
 import {
@@ -23,6 +24,8 @@ import { desktop } from '../platform'
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
 export function SectionTimesView({ onClose }: { onClose: () => void }) {
+  // Section colours go by name (Settings ▸ Sections): re-drawn when one changes.
+  useSettings()
   const lib = useLibrary()
   const saved = useSectionTimes()
   const [query, setQuery] = useState('')

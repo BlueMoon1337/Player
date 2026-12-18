@@ -4,6 +4,7 @@
  * Changes go through here so each is one undoable step (history.ts) and is saved: on desktop to
  * library.json in the library folder, on the web to this browser's storage.
  */
+import { adoptSectionColors } from '../settings'
 import { useSyncExternalStore } from 'react'
 import { demoSongs } from '../audio/synth'
 import { type Section, type Song, uid } from '../audio/types'
@@ -162,6 +163,11 @@ export async function loadLibrary(): Promise<void> {
   if (!setlists.length) setlists = [firstSetlist(Object.values(all).filter((s) => s.source === 'demo'))]
   const current = setlists.find((s) => s.id === saved?.currentSetlist) ?? setlists[0]
   set({ ready: true, root, songs: all, setlists, currentSetlistId: current.id, hiddenDemos }, false)
+  // Colours chosen for single sections before they went by name: carried over to their names, once.
+  adoptSectionColors([
+    ...Object.values(all).flatMap((s) => [...s.sections, ...(s.librarySections ?? [])]),
+    ...setlists.flatMap((sl) => Object.values(sl.sections ?? {}).flat()),
+  ])
 }
 
 // --------------------------------------------------------------- reading

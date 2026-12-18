@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import type { Engine } from '../audio/engine'
 import { FADE_DEFAULT, FADE_MAX, FADE_MIN, fadeOut, hasCuts, heardLength, playedLength, toHeard, toSong } from '../audio/arrangement'
 import { nearestBar } from '../audio/grid'
-import { type Song, colorOf, sectionEnd, uid } from '../audio/types'
+import { type Song, colorOf, nameColor, sectionEnd, uid } from '../audio/types'
 import { formatStart, parseStart } from '../library/timeText'
 import { promptDialog, showContextMenu } from './Ask'
 import { sectionColorItems } from './sectionColorMenu'
@@ -27,6 +27,7 @@ import {
   timesToOffer,
   useSectionTimes,
 } from '../library/sectionTimes'
+import { useSettings } from '../settings'
 import { hasSections } from '../library/store'
 
 const numbered = (name: string, n: number) => Array.from({ length: n }, (_, i) => `${name} ${i + 1}`)
@@ -145,6 +146,8 @@ export function SongSections({
   const latest = song.duration - 0.1
   const fade = fadeOut(song)
   const saved = useSectionTimes()
+  // Re-drawn when a section name's colour changes (here, in the timeline or in Settings).
+  useSettings()
   /** What Copy / Paste Times last did, shown by the buttons. */
   const [clipNote, setClipNote] = useState<{ text: string; bad?: boolean } | null>(null)
   // It gives way after a few seconds, to what the saved times say.
@@ -259,11 +262,11 @@ export function SongSections({
             <div key={s.id} className="sec-row" role="listitem" style={{ ['--c' as string]: colorOf(s) }}>
               <button
                 className="sec-color"
-                title={`Color of ${s.name}${s.color ? '' : ' (automatic: by its name)'}`}
+                title={`Color of every “${s.name}”${nameColor(s.name) ? '' : ' (automatic: by its kind)'}`}
                 aria-label={`Color of ${s.name}`}
                 onClick={(e) => {
                   const r = e.currentTarget.getBoundingClientRect()
-                  showContextMenu({ clientX: r.left, clientY: r.bottom + 4, preventDefault() {} }, sectionColorItems(s, edit))
+                  showContextMenu({ clientX: r.left, clientY: r.bottom + 4, preventDefault() {} }, sectionColorItems(s.name))
                 }}
               />
               <select

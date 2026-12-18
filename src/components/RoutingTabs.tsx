@@ -21,6 +21,11 @@ import { type Bus, busOptions, busTopChannel } from '../audio/types'
 import { entryOf, getSettings, setSetting, useSettings } from '../settings'
 import { alertDialog, confirmDialog, promptDialog, showContextMenu } from './Ask'
 import { busColorEntry, busColorItems } from './busColorMenu'
+import { SECTION_PALETTE, colorOf, nameColor, sectionNameKey } from '../audio/types'
+import { useLibrary } from '../library/store'
+import { record } from '../library/history'
+import { sectionColorItems } from './sectionColorMenu'
+import { SECTION_CHOICES } from './SongSections'
 
 /** Auto Pan decides the outputs on a stereo device; routing waits until it's off. */
 export const busSettingsLocked = () =>
@@ -35,7 +40,7 @@ const Chevron = () => (
 )
 
 /** A row you tap to open its choices: the name, its value and a ›. */
-function LinkRow(p: { name: string; value: string; changed?: boolean; onClick: () => void; onContextMenu?: (e: React.MouseEvent) => void; children?: React.ReactNode }) {
+function LinkRow(p: { name: string; value: string; changed?: boolean; onClick: (e: React.MouseEvent) => void; onContextMenu?: (e: React.MouseEvent) => void; children?: React.ReactNode }) {
   return (
     <button className="set-item" onClick={p.onClick} onContextMenu={p.onContextMenu}>
       {p.children}
@@ -376,6 +381,110 @@ export function BusesTab({ state }: { state: EngineState }) {
             Assign Multiple Buses
           </button>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** "Indigo · #6366F1", or just the hex code of a colour of one's own. */
+const colorName = (c: string) => {
+  const named = SECTION_PALETTE.find((p) => p.color === c)?.name
+  return named ? `${named} · ${c.toUpperCase()}` : c.toUpperCase()
+}
+
+/**
+ * Settings ▸ Sections: the colour of each section name. A colour goes by name, so every "Verse 1"
+ * in every song and setlist is the colour chosen for "Verse 1". The usual names, the names in the
+ * library's songs, and any given a colour; tap one to choose its colour.
+ */
+export function SectionsTab() {
+  const s = useSettings()
+  const lib = useLibrary()
+  const [filter, setFilter] = useState('')
+  const names = useMemo(() => {
+    const all = new Map<string, string>()
+    const add = (n: string) => {
+      const t = n.trim()
+      if (t && !all.has(sectionNameKey(t))) all.set(sectionNameKey(t), t)
+    }
+    SECTION_CHOICES.forEach(add)
+    Object.keys(s.sectionColors).forEach(add)
+    const more = [
+      ...Object.values(lib.songs).flatMap((x) => [...x.sections, ...(x.librarySections ?? [])]),
+      ...lib.setlists.flatMap((sl) => Object.values(sl.sections ?? {}).flat()),
+    ]
+      .map((x) => x.name.trim())
+      .filter((n) => n && !all.has(sectionNameKey(n)))
+    ;[...new Set(more)].sort(byName).forEach(add)
+    return [...all.values()]
+  }, [s.sectionColors, lib.songs, lib.setlists])
+  const q = filter.trim().toLowerCase()
+  const shown = names.filter((n) => !q || n.toLowerCase().includes(q))
+  const chosen = Object.keys(s.sectionColors).length > 0
+
+  return (
+    <div className="set-routing">
+      <p className="set-sub-desc">
+        A section’s colour goes by its name: every “Verse 1”, in every song and setlist, is the colour chosen for “Verse 1”.
+        Automatic colours a section by its kind (verses indigo, choruses orange…). A section’s Color in the timeline or Song
+        Settings changes it here too.
+      </p>
+      <label className="set-filter">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.5" />
+          <path d="M15.5 15.5L21 21" />
+        </svg>
+        <input type="search" placeholder="Filter" aria-label="Filter section names" value={filter} onChange={(e) => setFilter(e.target.value)} />
+      </label>
+      {shown.length ? (
+        <Columns
+          items={shown}
+          row={(name) => {
+            const own = nameColor(name)
+            const color = colorOf({ name })
+            const menu = (e: React.MouseEvent) => {
+              const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+              showContextMenu({ clientX: r.right - 240, clientY: r.bottom + 2, preventDefault() {} }, sectionColorItems(name))
+            }
+            return (
+              <LinkRow
+                key={name}
+                name={name}
+                value={own ? colorName(own) : `Automatic · ${colorName(color)}`}
+                changed={!!own}
+                onClick={menu}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  showContextMenu(e, sectionColorItems(name))
+                }}
+              >
+                <span className="set-bus-color" style={{ background: color }} aria-hidden="true" />
+              </LinkRow>
+            )
+          }}
+        />
+      ) : (
+        <p className="set-empty">No section names match “{filter}”.</p>
+      )}
+      <div className="set-foot">
+        <button
+          className="set-outline"
+          disabled={!chosen}
+          onClick={async () => {
+            const ok = await confirmDialog({
+              title: 'Reset Section Colors?',
+              message: 'Every section name goes back to its automatic colour, in every song and setlist.',
+              confirmLabel: 'Reset',
+            })
+            if (ok) {
+              const before = getSettings().sectionColors
+              setSetting('sectionColors', {})
+              record({ label: 'Reset Section Colors', undo: () => setSetting('sectionColors', before), redo: () => setSetting('sectionColors', {}) })
+            }
+          }}
+        >
+          Reset Section Colors
+        </button>
       </div>
     </div>
   )

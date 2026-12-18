@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSettings } from '../settings'
 import { type Song, formatTime, sectionAbbrev, colorOf } from '../audio/types'
 import { SONG_DRAG, hasSections, librarySongs, useLibrary } from '../library/store'
 import {
@@ -105,6 +106,8 @@ function Lettered<T>({ items, name, row }: { items: T[]; name: (t: T) => string;
  * in alphabetical order, and the songs imported most recently. A song's page adds it to the setlist.
  */
 export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, onClose }: Props) {
+  // Section colours go by name (Settings ▸ Sections): re-drawn when one changes.
+  useSettings()
   const lib = useLibrary()
   const saved = useSectionTimes()
   /** What a Section Times button last did ("Copied", "Added 3 songs"). */
