@@ -1,11 +1,11 @@
 {
-  "version": "1.4.28",
-  "notes": "- Clock in MM:SS:mmm; section colours by name; hex codes in colour menus",
-  "date": "2026-12-18T04:15:48.677Z",
+  "version": "1.4.29",
+  "notes": "- Carry old section colours over song by song",
+  "date": "2026-12-18T04:32:31.112Z",
   "interface": {
-    "file": "Player-1.4.28-update.zip",
-    "sha512": "cadc2fb2ae94e1ee3f36acd604eba397bd81067706534078eb694e0082119e6e0883d6d925ac4ffd3258c83fd24802dd2c136b096b69ea2aba0c14febb8b2f9e",
+    "file": "Player-1.4.29-update.zip",
+    "sha512": "0aae17e3eba07060585ebc2e9e437cc1d3a767359631e0ebb9d60b1298b53974703ae2e99f325fa36398d257376f114036c2fe96b48375ec51ed8c563ae7f709",
     "electron": "44.7.0",
-    "signature": "LpaTCYxyYl/MF1FX5AvGLDJuqk9oRw2IOy5Ad3Nm4cnw7JntzUe9mjoLuHvvh3beUozFBLEZqbYaG1i+d/Y9Dg=="
+    "signature": "IY3NlWTJF65CruOhctybX2TlpzZbfaULLtFT1KbgxVs9EYF2E4VBDJrqV4/MHIMlQTBM12JKoraRg0SNHs55AQ=="
   }
 }
