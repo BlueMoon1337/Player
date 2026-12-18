@@ -1,11 +1,11 @@
 {
-  "version": "1.4.26",
-  "notes": "- Custom bus colours, Cue muted by a Guide track, Guide in other languages, Left and Right\n- Mixer: tracks grouped by bus, colour-coded",
-  "date": "2026-12-17T23:57:30.519Z",
+  "version": "1.4.27",
+  "notes": "- Fixes from a scan of the new mixer features",
+  "date": "2026-12-18T01:08:00.325Z",
   "interface": {
-    "file": "Player-1.4.26-update.zip",
-    "sha512": "37bcc92db462a69c70f25368a8002608b665ba142bc31d73b8491f8cabed5286c357083fbdbaae317c0c07006a376f0e3df73ed1faec88aed34859d32679bb92",
+    "file": "Player-1.4.27-update.zip",
+    "sha512": "04ad32f673ea4b7bbc2e3ee10c2b007b0b1cf056bacee9f2750d6c85ffe876823f6dd87ce9534168f623ff3570b8275da00f38e40d28328354cdfb4eeffaca2f",
     "electron": "44.7.0",
-    "signature": "HTbJ1m1rkA72vnxXLSOOL4BkJK6jBIKaFEl7W4Z7ZXSR1b6bBz7ZtFfPWibeE0nSYjtuId37s23TxoIbOwR6Bw=="
+    "signature": "47eF+THuNly7DgFNgjtS+wg4H2kRRi4zZUVGcN7iJICnvrzSEFuxCxJEsU9FYaH36MeOTipqtnVwqRGC/2wQDQ=="
   }
 }
