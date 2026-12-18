@@ -165,8 +165,8 @@ export async function loadLibrary(): Promise<void> {
   set({ ready: true, root, songs: all, setlists, currentSetlistId: current.id, hiddenDemos }, false)
   // Colours chosen for single sections before they went by name: carried over to their names, once.
   adoptSectionColors([
-    ...Object.values(all).flatMap((s) => [...s.sections, ...(s.librarySections ?? [])]),
-    ...setlists.flatMap((sl) => Object.values(sl.sections ?? {}).flat()),
+    ...Object.values(all).map((s) => ({ id: `song:${s.id}`, sections: [...s.sections, ...(s.librarySections ?? [])] })),
+    ...(stateUnreadable ? [] : setlists.map((sl) => ({ id: `setlist:${sl.id}`, sections: Object.values(sl.sections ?? {}).flat() }))),
   ])
 }
 

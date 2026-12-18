@@ -3,7 +3,7 @@
  * browser profile's storage and read through useSettings() / getSettings().
  */
 import { useSyncExternalStore } from 'react'
-import { isSectionColor, sectionNameKey, setSectionNameColors } from './audio/types'
+import { isSectionColor, sectionColor, sectionNameKey, setSectionNameColors } from './audio/types'
 
 export type ClickSound = 'classic' | 'woodblock' | 'hihat' | 'beep'
 /** Spoken section cues: off (the song's own Guide track gives them), or a language and voice. */
@@ -156,23 +156,37 @@ export function useSettings(): Settings {
 const ADOPTED_KEY = 'player.prefs.sectionColorsAdopted'
 
 /**
- * Once, from versions where a colour was chosen for one section at a time: each name takes the
- * colour its sections were most often given (where none has been chosen for the name), so what
- * was chosen before shows on every section of that name.
+ * From versions where a colour was chosen for one section at a time: each name takes the colour
+ * its sections were most often given (where none has been chosen for the name, and it isn't the
+ * name's automatic one), so what was chosen before shows on every section of that name. Once for
+ * each song and setlist: one that couldn't be read this time (in iCloud, on a drive not plugged
+ * in, or imported later) is carried over when it can be, and a name set back to Automatic stays so.
  */
-export function adoptSectionColors(sections: Iterable<{ name: string; color?: string }>) {
+export function adoptSectionColors(groups: { id: string; sections: { name: string; color?: string }[] }[]) {
+  let done: Set<string>
+  let marked = false
   try {
-    if (localStorage.getItem(ADOPTED_KEY)) return
+    const raw = localStorage.getItem(ADOPTED_KEY)
+    // "1": carried over once by 1.4.28, for everything there was then.
+    marked = raw === '1'
+    if (marked) done = new Set(groups.map((g) => g.id))
+    else {
+      const list: unknown = JSON.parse(raw || '[]')
+      done = new Set(Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [])
+    }
   } catch {
-    return
+    done = new Set()
   }
+  const fresh = groups.filter((g) => !done.has(g.id))
+  if (!fresh.length && !marked) return
   const counts = new Map<string, { name: string; colors: Map<string, number> }>()
-  for (const s of sections) {
+  for (const s of fresh.flatMap((g) => g.sections)) {
     if (!isSectionColor(s.color) || !s.name.trim()) continue
+    const c = s.color.toLowerCase()
+    if (c === sectionColor(s.name)) continue
     const key = sectionNameKey(s.name)
     let e = counts.get(key)
     if (!e) counts.set(key, (e = { name: s.name.trim(), colors: new Map() }))
-    const c = s.color.toLowerCase()
     e.colors.set(c, (e.colors.get(c) ?? 0) + 1)
   }
   const table = { ...settings.sectionColors }
@@ -182,9 +196,10 @@ export function adoptSectionColors(sections: Iterable<{ name: string; color?: st
     table[e.name] = [...e.colors].sort((a, b) => b[1] - a[1])[0][0]
   }
   if (Object.keys(table).length !== Object.keys(settings.sectionColors).length) setSetting('sectionColors', table)
+  for (const g of fresh) done.add(g.id)
   try {
-    localStorage.setItem(ADOPTED_KEY, '1')
+    localStorage.setItem(ADOPTED_KEY, JSON.stringify([...done]))
   } catch {
-    /* storage unavailable */
+    /* storage unavailable: carried over again next time, for names still without a colour */
   }
 }
