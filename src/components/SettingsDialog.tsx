@@ -537,7 +537,12 @@ export function SettingsDialog(p: Props) {
                 ['about', 'About'],
               ] as [SettingsTab, string][]
             ).map(([t, name]) => (
-              <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
+              <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''}
+                onClick={(e) => {
+                  setTab(t)
+                  e.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+                }}
+              >
                 {name}
               </button>
             ))}
