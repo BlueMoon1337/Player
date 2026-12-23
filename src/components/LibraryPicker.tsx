@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useSettings } from '../settings'
 import { type Song, formatTime, sectionAbbrev, colorOf } from '../audio/types'
 import { SONG_DRAG, hasSections, librarySongs, useLibrary } from '../library/store'
@@ -134,12 +134,16 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
     [songs],
   )
 
+  /** The song whose page the last click opened: a second click right after it (a double-click) adds it. */
+  const justOpened = useRef<string | null>(null)
   const songRow = (s: Song, sub = s.artist || s.album || `${s.key} · ${Math.round(s.bpm)} BPM`) => (
     <button
       key={s.id}
       className="lp-row lp-song"
-      onClick={() => go({ kind: 'song', id: s.id })}
-      onDoubleClick={() => onAdd(s.id)}
+      onClick={() => {
+        justOpened.current = s.id
+        go({ kind: 'song', id: s.id })
+      }}
       title={`${s.title}: double-click to add, or drag it into the setlist`}
       draggable
       onDragStart={(e) => {
@@ -490,8 +494,8 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
       <header className="lp-head">
         <button
           className="lp-round"
-          aria-label={pages.length > 1 && query === null ? 'Back' : 'Close'}
-          title={pages.length > 1 && query === null ? 'Back' : 'Close'}
+          aria-label={pages.length > 1 || query !== null ? 'Back' : 'Close'}
+          title={pages.length > 1 || query !== null ? 'Back' : 'Close'}
           onClick={() => (query !== null ? setQuery(null) : pages.length > 1 ? back() : onClose())}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -524,7 +528,19 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
           onChange={(e) => setQuery(e.target.value)}
         />
       )}
-      <div className="lp-body">{body}</div>
+      <div
+        className="lp-body"
+        onClickCapture={(e) => {
+          // The second click of a double-click lands on the page the first one opened, whatever is there.
+          const id = justOpened.current
+          justOpened.current = null
+          if (!id || e.detail < 2) return
+          e.stopPropagation()
+          onAdd(id)
+        }}
+      >
+        {body}
+      </div>
     </Popover>
   )
 }

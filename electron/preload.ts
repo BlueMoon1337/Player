@@ -1,12 +1,21 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { ConsoleState, DesktopAPI, ImportProgress, LumenState, MenuCommand } from '../src/platform/types'
 
+/**
+ * Asks the desktop side. Electron wraps its errors ("Error invoking remote method 'x': Error: …");
+ * only the message is kept, as it's shown.
+ */
+const invoke = (channel: string, ...args: unknown[]) =>
+  ipcRenderer.invoke(channel, ...args).catch((e: Error) => {
+    throw new Error(e.message.replace(/^Error invoking remote method '[^']*': (\w*Error: )?/, ''))
+  })
+
 const api: DesktopAPI = {
   platform: process.platform,
   library: {
-    load: () => ipcRenderer.invoke('library:load'),
-    pickImport: (kind) => ipcRenderer.invoke('library:pick', kind),
-    importPaths: (paths) => ipcRenderer.invoke('library:import', paths),
+    load: () => invoke('library:load'),
+    pickImport: (kind) => invoke('library:pick', kind),
+    importPaths: (paths) => invoke('library:import', paths),
     onImportProgress: (cb) => {
       const listener = (_e: Electron.IpcRendererEvent, p: ImportProgress) => cb(p)
       ipcRenderer.on('library:import-progress', listener)
@@ -14,35 +23,35 @@ const api: DesktopAPI = {
         ipcRenderer.removeListener('library:import-progress', listener)
       }
     },
-    saveSong: (record) => ipcRenderer.invoke('library:save', record),
-    removeFiles: (songId, files) => ipcRenderer.invoke('library:remove-files', songId, files),
-    deleteSong: (songId) => ipcRenderer.invoke('library:delete', songId),
-    restoreSong: (songId) => ipcRenderer.invoke('library:restore', songId),
-    saveState: (state) => ipcRenderer.invoke('library:save-state', state),
-    sizes: () => ipcRenderer.invoke('library:sizes'),
-    reveal: (songId) => ipcRenderer.invoke('library:reveal', songId),
-    loadSectionTimes: () => ipcRenderer.invoke('library:section-times'),
-    saveSectionTimes: (data) => ipcRenderer.invoke('library:save-section-times', data),
+    saveSong: (record) => invoke('library:save', record),
+    removeFiles: (songId, files) => invoke('library:remove-files', songId, files),
+    deleteSong: (songId) => invoke('library:delete', songId),
+    restoreSong: (songId) => invoke('library:restore', songId),
+    saveState: (state) => invoke('library:save-state', state),
+    sizes: () => invoke('library:sizes'),
+    reveal: (songId) => invoke('library:reveal', songId),
+    loadSectionTimes: () => invoke('library:section-times'),
+    saveSectionTimes: (data) => invoke('library:save-section-times', data),
   },
   clipboard: {
-    readText: () => ipcRenderer.invoke('clipboard:read'),
-    writeText: (text) => ipcRenderer.invoke('clipboard:write', text),
+    readText: () => invoke('clipboard:read'),
+    writeText: (text) => invoke('clipboard:write', text),
   },
   cues: {
-    render: (lang, phrases) => ipcRenderer.invoke('cues:render', lang, phrases),
+    render: (lang, phrases) => invoke('cues:render', lang, phrases),
   },
   pads: {
-    list: () => ipcRenderer.invoke('pads:list'),
-    import: () => ipcRenderer.invoke('pads:import'),
-    delete: (padId) => ipcRenderer.invoke('pads:delete', padId),
+    list: () => invoke('pads:list'),
+    import: () => invoke('pads:import'),
+    delete: (padId) => invoke('pads:delete', padId),
   },
   pathForFile: (file) => webUtils.getPathForFile(file),
   setActive: (active) => ipcRenderer.send('app:active', active),
   setMenuState: (state) => ipcRenderer.send('app:menu-state', state),
   selfExport: {
-    formats: () => ipcRenderer.invoke('app:export-formats'),
-    save: (format) => ipcRenderer.invoke('app:export', format),
-    show: () => ipcRenderer.invoke('app:show-export'),
+    formats: () => invoke('app:export-formats'),
+    save: (format) => invoke('app:export', format),
+    show: () => invoke('app:show-export'),
     onProgress: (cb) => {
       const listener = (_e: Electron.IpcRendererEvent, done: number | null) => cb(done)
       ipcRenderer.on('app:export-progress', listener)
@@ -52,10 +61,10 @@ const api: DesktopAPI = {
     },
   },
   updates: {
-    info: () => ipcRenderer.invoke('updates:info'),
-    setToken: (token) => ipcRenderer.invoke('updates:set-token', token),
-    check: () => ipcRenderer.invoke('updates:check'),
-    install: () => ipcRenderer.invoke('updates:install'),
+    info: () => invoke('updates:info'),
+    setToken: (token) => invoke('updates:set-token', token),
+    check: () => invoke('updates:check'),
+    install: () => invoke('updates:install'),
     onProgress: (cb) => {
       const listener = (_e: Electron.IpcRendererEvent, p: { received: number; total: number | null }) => cb(p)
       ipcRenderer.on('updates:progress', listener)
@@ -63,12 +72,12 @@ const api: DesktopAPI = {
         ipcRenderer.removeListener('updates:progress', listener)
       }
     },
-    pickPackage: () => ipcRenderer.invoke('updates:pick-package'),
-    discardPackage: () => ipcRenderer.invoke('updates:discard-package'),
-    installPackage: () => ipcRenderer.invoke('updates:install-package'),
-    previous: () => ipcRenderer.invoke('updates:previous'),
-    revert: () => ipcRenderer.invoke('updates:revert'),
-    takeResult: () => ipcRenderer.invoke('updates:take-result'),
+    pickPackage: () => invoke('updates:pick-package'),
+    discardPackage: () => invoke('updates:discard-package'),
+    installPackage: () => invoke('updates:install-package'),
+    previous: () => invoke('updates:previous'),
+    revert: () => invoke('updates:revert'),
+    takeResult: () => invoke('updates:take-result'),
   },
   onFlush: (cb) => {
     const listener = () => {
@@ -90,7 +99,7 @@ const api: DesktopAPI = {
     }
   },
   console: {
-    state: () => ipcRenderer.invoke('console:state'),
+    state: () => invoke('console:state'),
     onState: (cb) => {
       const listener = (_e: Electron.IpcRendererEvent, s: ConsoleState) => cb(s)
       ipcRenderer.on('console:state', listener)
@@ -98,15 +107,15 @@ const api: DesktopAPI = {
         ipcRenderer.removeListener('console:state', listener)
       }
     },
-    strips: (name) => ipcRenderer.invoke('console:strips', name),
-    link: (name, targets) => ipcRenderer.invoke('console:link', name, targets),
-    setMuted: (index, muted) => ipcRenderer.invoke('console:set-muted', index, muted),
-    setLevel: (index, level) => ipcRenderer.invoke('console:set-level', index, level),
-    search: () => ipcRenderer.invoke('console:search'),
-    forget: (name) => ipcRenderer.invoke('console:forget', name),
+    strips: (name) => invoke('console:strips', name),
+    link: (name, targets) => invoke('console:link', name, targets),
+    setMuted: (index, muted) => invoke('console:set-muted', index, muted),
+    setLevel: (index, level) => invoke('console:set-level', index, level),
+    search: () => invoke('console:search'),
+    forget: (name) => invoke('console:forget', name),
   },
   lumen: {
-    state: () => ipcRenderer.invoke('lumen:state'),
+    state: () => invoke('lumen:state'),
     onState: (cb) => {
       const listener = (_e: Electron.IpcRendererEvent, s: LumenState) => cb(s)
       ipcRenderer.on('lumen:state', listener)
@@ -114,10 +123,10 @@ const api: DesktopAPI = {
         ipcRenderer.removeListener('lumen:state', listener)
       }
     },
-    setLooking: (on) => void ipcRenderer.invoke('lumen:set-looking', on),
-    play: (what, seconds) => ipcRenderer.invoke('lumen:play', what, seconds),
-    pair: (code, cancel) => ipcRenderer.invoke('lumen:pair', code, cancel),
-    forget: () => ipcRenderer.invoke('lumen:forget'),
+    setLooking: (on) => void invoke('lumen:set-looking', on),
+    play: (what, seconds) => invoke('lumen:play', what, seconds),
+    pair: (code, cancel) => invoke('lumen:pair', code, cancel),
+    forget: () => invoke('lumen:forget'),
   },
 }
 

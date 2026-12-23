@@ -149,6 +149,12 @@ function parseLibraryFile(raw: unknown): LibraryState | null {
   return { setlists, currentSetlist: current, hiddenDemos: ids(lib.hiddenDemos) }
 }
 
+const exists = (p: string) =>
+  fs.access(p).then(
+    () => true,
+    () => false,
+  )
+
 /**
  * The on-disk song library:
  *   <root>/library.json          setlists, the current one, hidden demo songs
@@ -370,10 +376,17 @@ export class Library {
 
   /** Deletes a song so that it can still be restored until the next launch. */
   async deleteSong(id: string) {
+    const dir = this.songDir(id)
+    if (!(await exists(dir))) {
+      // Its folder is gone already (removed in the Finder, say): there's nothing to move. Unless
+      // it's the whole library that can't be reached.
+      if (!(await exists(this.songsDir))) throw new Error('the library folder can’t be reached')
+      return
+    }
     const dest = path.join(this.trashDir, id)
     await fs.mkdir(this.trashDir, { recursive: true })
     await fs.rm(dest, { recursive: true, force: true })
-    await fs.rename(this.songDir(id), dest)
+    await fs.rename(dir, dest)
   }
 
   /** Each song folder's size: everything in it, stems and cover. */
@@ -399,8 +412,13 @@ export class Library {
 
   /** Brings back a song deleted this session (Undo). */
   async restoreSong(id: string): Promise<SongRecord> {
-    assertId(id)
-    await fs.rename(path.join(this.trashDir, id), this.songDir(id))
+    const dir = this.songDir(id)
+    // One that's back already stays as it is (several restored at once, and one of them failed).
+    if (!(await exists(dir))) {
+      const from = path.join(this.trashDir, id)
+      if (!(await exists(from))) throw new Error('its files are gone')
+      await fs.rename(from, dir)
+    }
     return JSON.parse(await fs.readFile(path.join(this.songDir(id), 'song.json'), 'utf8'))
   }
 

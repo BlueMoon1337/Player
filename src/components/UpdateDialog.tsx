@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { confirmDialog } from './Ask'
+import { useEffect, useState } from 'react'
+import { confirmDialog, isAsking, isMenuOpen } from './Ask'
 import {
   REPOSITORY_NAME,
   checkForUpdates,
@@ -283,6 +283,17 @@ export function UpdateDialog({ onClose, playing }: { onClose: () => void; playin
   const [replacing, setReplacing] = useState(false)
   const busy = u.status === 'installing' || !!u.restarting
 
+  // Escape closes it, or goes back from the token first.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || busy || isAsking() || isMenuOpen()) return
+      if (replacing) setReplacing(false)
+      else onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [busy, replacing, onClose])
+
   const install = async () => {
     const ok = await confirmDialog({
       title: `Install Player ${u.found?.version}?`,
@@ -295,8 +306,8 @@ export function UpdateDialog({ onClose, playing }: { onClose: () => void; playin
   }
 
   return (
-    <div className="menu-backdrop center" onClick={busy ? undefined : onClose}>
-      <div className="dialog update-dialog" role="dialog" aria-label="Update" onClick={(e) => e.stopPropagation()}>
+    <div className="menu-backdrop center" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+      <div className="dialog update-dialog" role="dialog" aria-label="Update">
         <div className="dialog-head">
           <h3>Update</h3>
           {!busy && (

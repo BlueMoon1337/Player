@@ -69,10 +69,7 @@ export function useUpdates(): UpdateState {
   )
 }
 
-/** Errors from the main process arrive wrapped ("Error invoking remote method …"); keep the message. */
-function message(e: unknown): string {
-  return String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-}
+const message = (e: unknown) => String((e as Error)?.message ?? e)
 
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
 

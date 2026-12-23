@@ -18,7 +18,7 @@ import {
   trackBus,
 } from '../audio/routing'
 import { type Bus, busOptions, busTopChannel } from '../audio/types'
-import { entryOf, getSettings, setSetting, useSettings } from '../settings'
+import { entryOf, getSettings, setSetting, useSettings, withoutEntry } from '../settings'
 import { alertDialog, confirmDialog, promptDialog, showContextMenu } from './Ask'
 import { busColorEntry, busColorItems } from './busColorMenu'
 import { SECTION_PALETTE, colorOf, nameColor, sectionNameKey } from '../audio/types'
@@ -108,7 +108,7 @@ export function TracksTab({ state }: { state: EngineState }) {
 
   const route = (name: string, bus: BusId) => {
     // Routing a track back to its default forgets the change.
-    const rest = Object.fromEntries(Object.entries(getSettings().trackBuses).filter(([n]) => n.toLowerCase() !== name.toLowerCase()))
+    const rest = withoutEntry(getSettings().trackBuses, name)
     setSetting('trackBuses', bus === defaultTrackBus(name) ? rest : { ...rest, [name]: bus })
   }
 

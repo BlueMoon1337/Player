@@ -557,7 +557,7 @@ export default function App() {
           files = await desktop.cues.render(lang, rest)
         } catch (e) {
           // The recorded cues still play; only these names go unspoken.
-          problem = (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+          problem = (e as Error).message
         }
       }
       try {
@@ -925,7 +925,10 @@ export default function App() {
           try {
             results.push(await importStems(engine.ctx, audio.map(fileSource), { onProgress: (d, t, n) => status(progressText('Decoding')(d, t, n)) }))
           } catch (e) {
-            failed.push({ name: `${audio.length} files`, reason: (e as Error).message })
+            const reason = (e as Error).message
+            const [only] = audio
+            // One file that can't be read: named once (the reason names each file).
+            failed.push(audio.length === 1 ? { name: only.name, reason: reason.replace(`${only.name}: `, '') } : { name: `${audio.length} files`, reason })
           }
         }
         return { results, failed }

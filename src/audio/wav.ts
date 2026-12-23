@@ -133,10 +133,18 @@ export function readWav(ab: ArrayBuffer): WavFile | null {
   let software: string | null = null
   let beatMap: BeatMap | null = null
   const text = new TextDecoder('utf-8')
+  /** Names are UTF-8, or from older programs Windows-1252 ("Introducción", "Prière"). */
+  const decodeName = (bytes: Uint8Array) => {
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    } catch {
+      return new TextDecoder('windows-1252').decode(bytes)
+    }
+  }
   const str = (from: number, to: number) => {
     let end = from
     while (end < to && u8[end] !== 0) end++
-    return text.decode(u8.subarray(from, end)).trim()
+    return decodeName(u8.subarray(from, end)).trim()
   }
 
   let off = 12

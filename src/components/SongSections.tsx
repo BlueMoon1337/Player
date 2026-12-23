@@ -220,17 +220,21 @@ export function SongSections({
     showContextMenu({ clientX: r.left, clientY: r.bottom + 4, preventDefault() {} }, items)
   }
 
-  /** A new section halfway through the last one (on a bar), or at the playhead. */
+  /** A new section halfway through the last one heard (on a bar), or at the playhead. */
   const add = (at?: number) => {
     let t = at
     if (t === undefined) {
-      const i = song.sections.length - 1
+      // Not a cut one: half of its music would come back with a new section in it.
+      const i = song.sections.reduce((last, s, k) => (s.skip ? last : k), 0)
       const start = song.sections[i].start
       const mid = (start + sectionEnd(song, i)) / 2
       t = Math.max(start + 0.1, nearestBar(song, mid))
     }
     t = Math.min(latest, Math.max(0, t))
-    if (clash(t)) return
+    if (clash(t)) {
+      setClipNote({ text: `A section starts at ${formatStart(toHeard(song, t))} already`, bad: true })
+      return
+    }
     const used = new Set(song.sections.map((s) => s.name))
     const name = numbered('Verse', 9).find((n) => !used.has(n)) ?? 'Verse'
     edit(`Add Section “${name}”`, () => {

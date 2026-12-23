@@ -320,6 +320,7 @@ export function Mixer(p: Props) {
       defaultValue: busName(id, getSettings().busNames),
       placeholder: own,
       confirmLabel: 'Rename',
+      allowEmpty: true,
     })
     if (name === null) return
     const { [id]: _, ...rest } = getSettings().busNames
@@ -348,7 +349,7 @@ export function Mixer(p: Props) {
       submenu: TRACK_BUSES.map((b) => ({
         label: `${b.id === current ? '✓ ' : ''}${busName(b.id, settings.busNames)}`,
         onClick: () => {
-          const { [name]: _, ...rest } = getSettings().trackBuses
+          const rest = withoutEntry(getSettings().trackBuses, name)
           setSetting('trackBuses', b.id === defaultTrackBus(name) ? rest : { ...rest, [name]: b.id })
         },
       })),
@@ -369,6 +370,7 @@ export function Mixer(p: Props) {
       defaultValue: labelOf(c),
       placeholder: c.name,
       confirmLabel: 'Rename',
+      allowEmpty: true,
     })
     if (name === null) return
     const key = nameKey(c)

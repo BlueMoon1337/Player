@@ -242,8 +242,21 @@ function createWindow() {
     }
     saveWindowState()
   })
+  // The page crashed (out of memory, say): it's opened again rather than left blank, unless that's
+  // what crashes it.
+  let crashedAt = 0
+  win.webContents.on('render-process-gone', (_e, { reason }) => {
+    if (reason === 'clean-exit' || quitting) return
+    setActive(false)
+    lumenLink?.setLooking(false)
+    const again = Date.now() - crashedAt < 15_000
+    crashedAt = Date.now()
+    if (!again) setImmediate(() => win?.webContents.reload())
+  })
   win.on('closed', () => {
     win = null
+    // Nothing plays without it (on a Mac, Player stays open in the Dock): the screen may sleep.
+    setActive(false)
     // The boxes went with the window (no unmount runs when it closes): stop looking for Lumen.
     lumenLink?.setLooking(false)
   })

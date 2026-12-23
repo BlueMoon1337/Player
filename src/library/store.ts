@@ -421,7 +421,12 @@ export async function deleteSong(songId: string) {
       hiddenDemos: song.source === 'demo' ? [...state.hiddenDemos, songId] : state.hiddenDemos,
     })
   }
-  await remove()
+  try {
+    await remove()
+  } catch (e) {
+    showNote(`Couldn’t delete “${song.title}”: ${(e as Error).message}`)
+    return
+  }
   showNote(`Deleted “${song.title}” from the library. ${UNDO_KEY} undoes this.`, true)
   record({
     label: `Delete “${song.title}”`,

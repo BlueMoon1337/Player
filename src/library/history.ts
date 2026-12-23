@@ -82,17 +82,25 @@ export function clearNote() {
   refresh()
 }
 
+/** The step that failed last: one that fails again is let go, or it would block every step behind it. */
+let failed: Step | null = null
+
 async function walk(from: Step[], to: Step[], dir: 'undo' | 'redo') {
   const step = from.at(-1)
   if (!step || busy) return
   busy = true
   try {
     await step[dir]()
-    from.pop()
+    // Not just the last: another change may have been recorded while this one was under way.
+    from.splice(from.indexOf(step), 1)
     to.push(step)
     note = { text: `${dir === 'undo' ? 'Undid' : 'Redid'} ${step.label}`, seq: ++noteSeq }
+    failed = null
   } catch (e) {
-    note = { text: `Couldn’t ${dir} ${step.label}: ${(e as Error).message}`, seq: ++noteSeq }
+    const again = failed === step
+    if (again) from.splice(from.indexOf(step), 1)
+    failed = again ? null : step
+    note = { text: `Couldn’t ${dir} ${step.label}${again ? ', so it’s skipped' : ''}: ${(e as Error).message}`, seq: ++noteSeq }
   } finally {
     busy = false
     refresh()

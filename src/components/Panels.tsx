@@ -6,6 +6,7 @@ import { SongTempos, SongTimeSignatures, TIME_SIGNATURES } from './SongTiming'
 import type { SectionScope } from './Timeline'
 import { entryOf, useSettings } from '../settings'
 import { isMenuOpen } from './Ask'
+import { NumberField } from './NumberField'
 
 /** The audio output devices, kept up to date as they come and go. */
 export function useAudioDevices() {
@@ -33,41 +34,6 @@ interface EditProps {
   song: Song
   /** Makes one undoable edit; `field` joins a burst of typing into one step. */
   edit: (label: string, change: () => void, field?: string) => void
-}
-
-/**
- * A number box you can type into freely: it shows what's typed, applies each value that's in
- * range as you go, and shows the real value again when you leave it.
- */
-function NumberField({
-  value,
-  min,
-  max,
-  step,
-  onValue,
-}: {
-  value: number
-  min: number
-  max: number
-  step: number
-  onValue: (v: number) => void
-}) {
-  const [draft, setDraft] = useState<string | null>(null)
-  return (
-    <input
-      type="number"
-      min={min}
-      max={max}
-      step={step}
-      value={draft ?? value}
-      onChange={(e) => {
-        setDraft(e.target.value)
-        const v = Number(e.target.value)
-        if (e.target.value.trim() !== '' && v >= min && v <= max) onValue(v)
-      }}
-      onBlur={() => setDraft(null)}
-    />
-  )
 }
 
 /** The pads a song can choose from (Song Settings ▸ Pad), and the default's name. */

@@ -19,6 +19,8 @@ export interface AskOptions {
 export interface PromptOptions extends AskOptions {
   defaultValue?: string
   placeholder?: string
+  /** An empty answer is one too ('': back to its usual name). */
+  allowEmpty?: boolean
 }
 
 interface Pending extends PromptOptions {
@@ -84,9 +86,9 @@ function AskBox({ ask }: { ask: Pending }) {
     if (pending === ask) setPending(null)
     ask.resolve(a)
   }
+  const canAnswer = ask.kind !== 'prompt' || !!ask.allowEmpty || !!value.trim()
   const ok = () => {
-    if (ask.kind !== 'prompt') return answer('')
-    if (value.trim()) answer(value.trim())
+    if (canAnswer) answer(ask.kind === 'prompt' ? value.trim() : '')
   }
 
   useEffect(() => {
@@ -124,7 +126,7 @@ function AskBox({ ask }: { ask: Pending }) {
           <button
             ref={confirmRef}
             className={ask.danger ? 'destructive' : 'primary'}
-            disabled={ask.kind === 'prompt' && !value.trim()}
+            disabled={!canAnswer}
             onClick={ok}
           >
             {ask.confirmLabel ?? 'OK'}

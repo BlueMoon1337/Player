@@ -61,8 +61,7 @@ export async function loadSectionTimes(): Promise<void> {
   } catch (e) {
     if (desktop) {
       state = 'failed'
-      // Without Electron's "Error invoking remote method …: Error:" wrapping.
-      readError = (e as Error).message.replace(/^Error invoking remote method '[^']*': (\w*Error: )?/, '')
+      readError = (e as Error).message
       onError?.(`Couldn't read Section Times.json: ${readError}. Section times changed now won't be saved, so the file is left as it is.`)
       emit()
       return

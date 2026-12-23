@@ -8,6 +8,7 @@ import { clickSamples, detectClickMap, songTiming } from '../audio/clickmap'
 import type { Engine } from '../audio/engine'
 import { type MeterChange, type TempoChange, bpmAt, meterMap, nearestBar, tempoMap, timeSigAt } from '../audio/grid'
 import type { Song } from '../audio/types'
+import { NumberField } from './NumberField'
 import { StartField, formatStart } from './SongSections'
 
 /** The time signatures to choose from, as MultiTracks lists them. */
@@ -26,7 +27,7 @@ interface Props {
 /** Where a new change goes: the playhead (loaded song) if it's past the last change, else halfway to the end; on a bar. */
 function newStart(song: Song, engine: Engine, loaded: boolean, last: number): number | null {
   const pos = loaded ? engine.position : -1
-  const t = pos > last + 0.5 ? pos : (last + song.duration) / 2
+  const t = pos > last + 0.5 && pos < song.duration - 0.5 ? pos : (last + song.duration) / 2
   const bar = nearestBar(song, t)
   const at = bar > last + 0.05 ? bar : t
   return at < song.duration - 0.5 ? Math.round(at * 1000) / 1000 : null
@@ -108,18 +109,14 @@ export function SongTempos({ engine, song, loaded, edit }: Props) {
       <div className="sec-list" role="list">
         {tempos.map((t, i) => (
           <div key={i} className="timing-row" role="listitem">
-            <input
+            <NumberField
               className="timing-bpm"
-              type="number"
-              aria-label="Tempo (BPM)"
+              label="Tempo (BPM)"
               min={10}
               max={999}
               step={0.01}
               value={Math.round(t.bpm * 10000) / 10000}
-              onChange={(e) => {
-                const v = Number(e.target.value)
-                if (v >= 10 && v <= 999) change('Change Tempo', (list) => (list[i].bpm = v), `tempo:${i}`)
-              }}
+              onValue={(v) => change('Change Tempo', (list) => (list[i].bpm = v), `tempo:${i}`)}
             />
             <span className="timing-unit">BPM</span>
             <StartField

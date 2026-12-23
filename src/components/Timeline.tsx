@@ -19,6 +19,7 @@ import { type MenuEntry, type MenuItem, promptDialog, showContextMenu } from './
 import { FadeOverlay } from './FadeOverlay'
 import { sectionColorItems } from './sectionColorMenu'
 import { LoopForeverIcon, LoopOnceIcon } from './LoopIcons'
+import { isMainPress } from './press'
 
 interface Props {
   engine: Engine
@@ -239,8 +240,10 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
         heardSections(song).forEach((h, i) => {
           if (h.start <= pos + 1e-6) idx = i
         })
-        if (idx !== lastIdx && labels.current) {
-          labels.current.querySelectorAll('.section-label').forEach((n, i) => n.classList.toggle('current', i === idx))
+        // Marked again when a label is drawn anew (its loop or a jump to it lights up): React sets its classes.
+        const all = labels.current?.children
+        if (all && (idx !== lastIdx || (all[idx] && !all[idx].classList.contains('current')))) {
+          for (let i = 0; i < all.length; i++) all[i].classList.toggle('current', i === idx)
           lastIdx = idx
         }
       }
@@ -270,7 +273,7 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
             ref={wrap}
             style={{ width: contentW }}
             onPointerDown={(e) => {
-              if ((e.target as HTMLElement).closest('button')) return
+              if (!isMainPress(e) || (e.target as HTMLElement).closest('button')) return
               e.currentTarget.setPointerCapture(e.pointerId)
               seekFromEvent(e)
             }}
@@ -386,6 +389,7 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
             className="wave"
             ref={wrap}
             onPointerDown={(e) => {
+              if (!isMainPress(e)) return
               e.currentTarget.setPointerCapture(e.pointerId)
               seekFromEvent(e)
             }}
@@ -464,7 +468,8 @@ type Edit = (label: string, change: () => void) => void
 
 function insertAt(song: Song, at: number, typeIndex: number, edit: Edit) {
   const t = Math.min(song.duration - 0.1, Math.max(0, at))
-  if (song.sections.some((s) => Math.abs(s.start - t) < 0.05)) return
+  const there = song.sections.find((s) => Math.abs(s.start - t) < 0.05)
+  if (there) return showNote(`“${there.name}” starts there already. Move the playhead, then add the section.`)
   const name = nextSectionName(SECTION_TYPES[typeIndex], song.sections)
   edit(`Add Section “${name}”`, () => {
     song.sections.push({ id: uid('sec'), name, start: t })

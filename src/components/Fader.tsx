@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { isMainPress } from './press'
 
 interface Props {
   value: number
@@ -61,7 +62,7 @@ export function Fader({ value, onChange, label, meterRef }: Props) {
         ref={track}
         onPointerDown={(e) => {
           // A right-click opens the strip's menu; it doesn't move the fader.
-          if (e.button !== 0) return
+          if (!isMainPress(e)) return
           e.currentTarget.setPointerCapture(e.pointerId)
           fromPointer(e.clientY)
         }}

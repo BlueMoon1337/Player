@@ -8,6 +8,7 @@ import { FADE_MAX, FADE_MIN, fadeOut, toHeard, toSong } from '../audio/arrangeme
 import { nearestBar } from '../audio/grid'
 import type { Song } from '../audio/types'
 import { getSettings } from '../settings'
+import { isMainPress } from './press'
 
 /** "-0:15.5": how long before the end the fade starts. */
 export function fadeLabel(seconds: number) {
@@ -67,7 +68,7 @@ export function FadeOverlay({
           aria-label="Fade out length"
           onPointerDown={(e) => {
             e.stopPropagation()
-            if (!edit) return
+            if (!edit || !isMainPress(e)) return
             e.currentTarget.setPointerCapture(e.pointerId)
             setDrag(lengthAt(e.clientX))
           }}

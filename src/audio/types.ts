@@ -269,11 +269,13 @@ export function sectionAbbrev(name: string): string {
   // A key change: "D minor" → Dm, "F# major" → F#.
   const key = KEY_SECTION.exec(n)
   if (key) return key[1].toUpperCase() + key[2] + (/^minor$/i.test(key[3]) ? 'm' : '')
-  const num = /^(\S)\S*.*?\s*(\d+)$/.exec(n)
-  if (num) return (num[1].toUpperCase() + num[2]).slice(0, 3)
+  // By whole characters, so an emoji isn't cut in half.
+  const num = /^(\S)\S*.*?\s*(\d+)$/u.exec(n)
+  if (num) return [...(num[1].toUpperCase() + num[2])].slice(0, 3).join('')
   const parts = n.split('-').filter(Boolean)
-  if (parts.length > 1) return parts[0][0].toUpperCase() + parts[1][0].toLowerCase()
-  return n ? n[0].toUpperCase() + (n[1] ?? '').toLowerCase() : '?'
+  if (parts.length > 1) return [...parts[0]][0].toUpperCase() + [...parts[1]][0].toLowerCase()
+  const [first, second = ''] = [...n]
+  return first ? first.toUpperCase() + second.toLowerCase() : '?'
 }
 
 export function formatTime(sec: number): string {
