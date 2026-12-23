@@ -1804,6 +1804,7 @@ button.link {
 }
 .sl-search {
   width: 220px;
+  min-width: 100px;
   max-width: 40%;
 }
 .sl-list {
@@ -3779,4 +3780,68 @@ button.smap-btn:hover {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+}
+
+/* Setlists & Library on a phone (or in a narrow browser window): the setlists go above the songs,
+   the header takes a second line when it needs one, and ✕ stays where it can be reached. */
+@media (max-width: 760px) {
+  .dialog.setlists {
+    flex-direction: column;
+  }
+  .sl-side {
+    width: auto;
+    max-height: 34%;
+    padding: 6px 8px;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .sl-main {
+    min-height: 0;
+  }
+  .sl-head {
+    position: relative;
+    flex-wrap: wrap;
+    padding-right: 52px;
+  }
+  .sl-head .dialog-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 36px;
+    height: 36px;
+  }
+  .sl-search {
+    flex: 1 1 140px;
+    max-width: none;
+  }
+  /* A song's name gets the room: its tempo, length and size aren't shown. */
+  .sl-row .sl-meta {
+    display: none;
+  }
+  .sl-row {
+    grid-template-columns: auto 34px minmax(0, 1fr) 40px auto;
+  }
+  .sl-row.lib {
+    grid-template-columns: 34px minmax(0, 1fr) 40px auto 26px;
+  }
+  .sl-row.st-row {
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+  }
+  .st-times {
+    padding-left: 12px;
+  }
+  /* Edit mode: where section changes go. The choices come first, and what doesn't fit scrolls sideways. */
+  .timeline .smap-scope {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .timeline .smap-scope::-webkit-scrollbar {
+    display: none;
+  }
+  .timeline .smap-scope > * {
+    flex: none;
+  }
+  .timeline .smap-scope-label:not(:only-child) {
+    display: none;
+  }
 }
