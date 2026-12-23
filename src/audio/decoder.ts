@@ -43,10 +43,31 @@ const COPY_SLICE = 1 << 19
  * memory takes most of a second, so copy in slices and let frames render in between.
  */
 async function fillBuffer(buffer: AudioBuffer, channels: Float32Array[]) {
-  for (let off = 0; off < buffer.length; off += COPY_SLICE) {
+  const length = channels[0].length
+  for (let off = 0; off < length; off += COPY_SLICE) {
     channels.forEach((c, i) => buffer.copyToChannel(c.subarray(off, off + COPY_SLICE), i, off))
-    if (off + COPY_SLICE < buffer.length) await new Promise((r) => setTimeout(r, 0))
+    if (off + COPY_SLICE < length) await new Promise((r) => setTimeout(r, 0))
   }
+}
+
+/** How many samples a buffer at `rate` needs to last `seconds` (a rounding error isn't another sample). */
+const framesFor = (seconds: number, rate: number) => (Number.isFinite(seconds) ? Math.ceil(seconds * rate - 1e-3) : 0)
+
+/**
+ * The buffer with silence added so it lasts `seconds` (itself, when it does already). A looping
+ * source goes round at the end of its own audio if that comes before the loop's end, so a stem
+ * that stops short of the others would slip out of time with them in a repeated section.
+ */
+export async function padTo(ctx: BaseAudioContext, buffer: AudioBuffer, seconds: number): Promise<AudioBuffer> {
+  const frames = framesFor(seconds, buffer.sampleRate)
+  if (buffer.length >= frames) return buffer
+  const padded = ctx.createBuffer(buffer.numberOfChannels, frames, buffer.sampleRate)
+  await fillBuffer(
+    padded,
+    Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i)),
+  )
+  if (foldedStereo.has(buffer)) foldedStereo.add(padded)
+  return padded
 }
 
 /**
@@ -100,9 +121,10 @@ export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, in
  * Decodes an audio file at the context's sample rate. The worker reads and decodes WAVs (with
  * markers/tempo metadata) and converts them to that rate with a high-quality filter, so large
  * stems never block the UI; anything else falls back to the browser decoder, which converts
- * them itself. Takes ownership of an ArrayBuffer input.
+ * them itself. Takes ownership of an ArrayBuffer input. `seconds`: how long the song is, for a
+ * stem that ends before it (see padTo).
  */
-export async function decodeAudio(ctx: BaseAudioContext, input: AudioInput): Promise<DecodedAudio> {
+export async function decodeAudio(ctx: BaseAudioContext, input: AudioInput, seconds = 0): Promise<DecodedAudio> {
   const id = nextId++
   const res = await new Promise<DecodeResponse>((resolve) => {
     pending.set(id, resolve)
@@ -110,14 +132,17 @@ export async function decodeAudio(ctx: BaseAudioContext, input: AudioInput): Pro
   })
   if (res.kind === 'error') throw new Error(res.message)
   if (res.kind === 'pcm') {
-    const buffer = ctx.createBuffer(res.channels.length, res.channels[0].length, res.sampleRate)
+    const frames = Math.max(res.channels[0].length, framesFor(seconds, res.sampleRate))
+    const buffer = ctx.createBuffer(res.channels.length, frames, res.sampleRate)
     await fillBuffer(buffer, res.channels)
     if (res.folded) foldedStereo.add(buffer)
     return { buffer, meta: res.meta }
   }
+  let buffer: AudioBuffer
   try {
-    return { buffer: await ctx.decodeAudioData(res.data), meta: res.meta }
+    buffer = await ctx.decodeAudioData(res.data)
   } catch {
     throw new Error(res.encoding ? `unsupported WAV encoding (${res.encoding})` : 'not a format this app can decode')
   }
+  return { buffer: await padTo(ctx, buffer, seconds), meta: res.meta }
 }

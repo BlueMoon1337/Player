@@ -77,7 +77,7 @@ export async function loadSongStems(
   if (files.length) onProgress(0, files.length, files[0].name)
   const loaded = await mapLimit(files, DECODERS, async (f) => {
     try {
-      const { buffer } = await decodeAudio(ctx, mediaUrl(song.id, f.file))
+      const { buffer } = await decodeAudio(ctx, mediaUrl(song.id, f.file), song.duration)
       return { id: f.id, name: f.name, buffer, file: f.file } as Stem
     } catch (e) {
       if (isOutOfMemory(e)) outOfMemory = true

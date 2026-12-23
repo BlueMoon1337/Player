@@ -1,7 +1,7 @@
 import type { AbletonSong } from '../import/ableton'
 import { type SongName, isClickStem } from '../import/multitracks'
 import { clickSamples, detectClickMap, songTiming } from './clickmap'
-import { type AudioInput, DECODERS, decodeAudio, isOutOfMemory, mapLimit } from './decoder'
+import { type AudioInput, DECODERS, decodeAudio, isOutOfMemory, mapLimit, padTo } from './decoder'
 import { songArtwork } from './synth'
 import { type Section, type Song, type Stem, uid } from './types'
 import type { WavMeta } from './wav'
@@ -233,6 +233,10 @@ export async function importStems(
           : 'No sections found: there’s no Ableton set (.als) in it. Add them in the song map (EDIT).',
     )
   }
+
+  // Every stem as long as the song (one ending early would drift in a repeated section). One there
+  // isn't the memory to lengthen stays as it is.
+  for (const [i, s] of stems.entries()) decoded[i].buffer = s.buffer = await padTo(ctx, s.buffer, duration).catch(() => s.buffer)
 
   const title =
     (name?.album ? name.title : null) ||
