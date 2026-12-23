@@ -587,6 +587,8 @@ export default function App() {
 
   /** Stem loads under way (or done), so a preload and a selection never decode the same song twice. */
   const stemLoads = useRef(new Map<string, Promise<void>>())
+  /** The next song, read ahead so it can follow without a gap: kept in memory beside the loaded one. */
+  const readAhead = useRef<string | null>(null)
 
   /** Renders or reads a song's stems if they aren't in memory. `quiet` (a preload) shows no overlay. */
   const ensureStems = useCallback((target: Song, quiet = false): Promise<void> => {
@@ -618,6 +620,11 @@ export default function App() {
         }
       }
       if (!peaks.current.has(target.id)) peaks.current.set(target.id, computePeaks(target.stems, target.duration))
+      // Read ahead, but by now something else comes next: let go, as it's gigabytes for a long song.
+      if (quiet && readAhead.current !== target.id && selection.current.id !== target.id && engine.currentSong !== target) {
+        target.stems = []
+        freeMemory()
+      }
     })().finally(() => {
       stemLoads.current.delete(target.id)
       if (!quiet) setLoading(null)
@@ -652,13 +659,16 @@ export default function App() {
       try {
         await ensureStems(target, !!handoff)
       } catch (e) {
-        if (ticket === selection.current.n) selection.current.id = null
-        throw e
+        if (ticket !== selection.current.n) return
+        selection.current.id = null
+        setNotice({ kind: 'error', text: `Couldn't load “${target.title}”: ${(e as Error).message}` })
+        return
       }
       if (ticket !== selection.current.n) {
         // Another song was asked for while this one loaded: that one is loaded instead, and this
-        // one's audio let go (unless it's that same song, or the one playing).
-        if (selection.current.id !== id && engine.currentSong !== target && target.source !== 'user') target.stems = []
+        // one's audio let go (unless it's that same song, the one playing or the one read ahead).
+        const wanted = selection.current.id === id || engine.currentSong === target || readAhead.current === id
+        if (!wanted && target.source !== 'user') target.stems = []
         return
       }
       selection.current.id = null
@@ -750,13 +760,15 @@ export default function App() {
 
   useEffect(
     () =>
-      engine.onEnded(() => {
+      engine.onEnded((faded) => {
         const i = currentIndex
         if (i < 0) return
         const { end, continuePad } = endFor(i)
         if (continuePad) setPadOn(true)
         if (end === 'stay') return
-        if (end === 'cue') {
+        // The Fade button's fade-out is a stop: one that reaches the song's end cues the next song,
+        // without playing it.
+        if (end === 'cue' || faded) {
           const at = i + 1 < songs.length ? i + 1 : 0
           if (at === i) engine.seek(0)
           else void selectSong(songs[at].id, 'cue', at)
@@ -774,11 +786,16 @@ export default function App() {
   useEffect(() => {
     const i = currentIndex
     const next = songs[i + 1]
-    if (i < 0 || !song || !next) return void engine.setHandoff(null)
-    const { end, continuePad } = endFor(i)
-    if (end === 'link' || end === 'overlap' || end === 'crossfade') {
-      void ensureStems(next, true).catch(() => {})
+    const { end, continuePad } = i >= 0 && song && next ? endFor(i) : { end: 'cue', continuePad: false }
+    const ahead = end === 'link' || end === 'overlap' || end === 'crossfade' ? next : null
+    // The song read ahead before isn't next any more (the setlist or its links changed): let go.
+    const before = readAhead.current ? lib.songs[readAhead.current] : null
+    readAhead.current = ahead?.id ?? null
+    if (before && before !== ahead && before !== engine.currentSong && before.source !== 'user' && selection.current.id !== before.id) {
+      before.stems = []
     }
+    if (ahead) void ensureStems(ahead, true).catch(() => {})
+    if (!song || !next) return void engine.setHandoff(null)
     if (end !== 'overlap' && end !== 'crossfade') return void engine.setHandoff(null)
     // The last section heard (cut sections don't play, nor those after a section's fade-out), or a
     // fade length before the end.
@@ -821,10 +838,10 @@ export default function App() {
   const runImport = useCallback(async (job: (status: (text: string) => void) => Promise<LibraryImport>) => {
     setNotice(null)
     setLoading('Importing…')
+    // Room first, as when choosing a song: what's loaded is let go before the new songs are read
+    // (and loaded again if nothing comes of the import).
+    const previous = engine.currentSong?.id ?? null
     try {
-      // Room first, as when choosing a song: what's loaded is let go before the new songs are read
-      // (and loaded again if nothing comes of the import).
-      const previous = engine.currentSong?.id ?? null
       selection.current = { n: selection.current.n + 1, id: null }
       engine.pause()
       engine.release()
@@ -832,10 +849,7 @@ export default function App() {
       freeMemory()
       const imported = await job(setLoading)
       const { results, failed } = imported
-      if (!results.length) {
-        if (previous) void selectSong(previous)
-        throw new Error(failed.map((f) => `${f.name}: ${f.reason}`).join('; ') || 'nothing to import')
-      }
+      if (!results.length) throw new Error(failed.map((f) => `${f.name}: ${f.reason}`).join('; ') || 'nothing to import')
       const songs = results.map((r) => r.song)
       importSongs(songs)
       for (const s of songs) if (!peaks.current.has(s.id)) peaks.current.set(s.id, computePeaks(s.stems, s.duration))
@@ -848,10 +862,11 @@ export default function App() {
       if (padFollow) setPadKey(keyRoot(songs[0].key))
       if (songs.length === 1) setEditing(true)
       setNotice(importNotice(imported))
-    } catch (e) {
-      setNotice({ kind: 'error', text: `Couldn't import: ${(e as Error).message}` })
-    } finally {
       setLoading(null)
+    } catch (e) {
+      setLoading(null)
+      setNotice({ kind: 'error', text: `Couldn't import: ${(e as Error).message}` })
+      if (previous && !engine.currentSong) void selectSong(previous)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [padFollow, selectSong])

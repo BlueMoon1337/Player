@@ -239,6 +239,8 @@ export class Engine {
   private order: string[] = []
   private masterMeters: [AnalyserNode, AnalyserNode] | null = null
   private sources: AudioBufferSourceNode[] = []
+  /** What a jump (or a skipped cut) on its way is leaving: still heard until it lands. */
+  private leaving: AudioBufferSourceNode[] = []
   private sourceChannel = new WeakMap<AudioBufferSourceNode, Channel>()
   /** The previous song's stems, still sounding under the next one after an Overlap / Crossfade. */
   private ringing: AudioBufferSourceNode[] = []
@@ -269,7 +271,7 @@ export class Engine {
   private fadeTimer: number | undefined
   private masterVolume = 0.75
   private listeners = new Set<() => void>()
-  private endedListeners = new Set<() => void>()
+  private endedListeners = new Set<(faded: boolean) => void>()
   private state: EngineState
   private tickTimer: number
   private midi: MIDIOutput[] = []
@@ -390,7 +392,7 @@ export class Engine {
     }
     if (ch.buffer === buffer) return
     ch.buffer = buffer
-    if (this.playing) this.seek(this.position)
+    if (this.playing) this.changeOver(ch)
     this.emit()
   }
 
@@ -487,14 +489,15 @@ export class Engine {
     return this.songMaster && this.song ? `__master:${this.song.id}` : '__master'
   }
 
-  /** Bus settings for the loaded song's buses, from where they're kept (per song or for all). */
+  /** Bus settings for the loaded song's buses, from where they're kept (per song or for all). Solos stay as they are. */
   private reloadGroups() {
+    const before = new Map(this.groups)
     this.groups.clear()
     const mix = loadMix()
     for (const ch of this.channels.values()) {
       if (!ch.busGroup || ch.busGroup === 'click' || this.groups.has(ch.busGroup)) continue
       const g = mix[this.groupKey(ch.busGroup)] ?? {}
-      this.groups.set(ch.busGroup, { volume: g.volume ?? 0.75, mute: g.mute ?? false, solo: false })
+      this.groups.set(ch.busGroup, { volume: g.volume ?? 0.75, mute: g.mute ?? false, solo: before.get(ch.busGroup)?.solo ?? false })
     }
     this.applyGains()
   }
@@ -963,10 +966,11 @@ export class Engine {
    * a cut at the end leaves off, not at the end of the audio.
    */
   private ringOut(fade: number | null) {
-    const keep = this.sources.filter((s) => {
+    const isStem = (s: AudioBufferSourceNode) => {
       const ch = this.sourceChannel.get(s)
-      return ch?.fromSong && ch.group === 'stem'
-    })
+      return !!ch?.fromSong && ch.group === 'stem'
+    }
+    const keep = this.sources.filter(isStem)
     if (!keep.length) return
     const song = this.song!
     // Up to the hand-off the song plays without cuts in its way (it's in the last section heard),
@@ -975,7 +979,9 @@ export class Engine {
     const end = this.ctx.currentTime + (fade ? Math.min(fade, left) : left)
     if (!fade) this.scheduleFadeOut(true)
     this.sources = this.sources.filter((s) => !keep.includes(s))
-    this.ringing.push(...keep)
+    // A cut being skipped just now: what it leaves plays up to it (and stops there by itself).
+    this.ringing.push(...keep, ...this.leaving.filter(isStem))
+    this.leaving = this.leaving.filter((s) => !isStem(s))
     const chans = new Set(keep.map((s) => this.sourceChannel.get(s)!))
     for (const ch of chans) {
       this.channels.delete(ch.id)
@@ -1052,8 +1058,10 @@ export class Engine {
   unload() {
     this.silenceRinging()
     this.stopSources()
+    if (this.fading) this.cancelFade()
     this.playing = false
     this.pausedPos = 0
+    this.atEnd = false
     this.loop = null
     this.pendingJump = null
     this.song = null
@@ -1080,7 +1088,11 @@ export class Engine {
     this.transportRequest++
     this.silenceRinging()
     this.stopSources()
+    if (this.fading) this.cancelFade()
     this.playing = false
+    // The clock reads 0:00 while the next song is read, not where the last one was.
+    this.pausedPos = 0
+    this.atEnd = false
     this.loop = null
     this.pendingJump = null
     this.handoffAt = null
@@ -1113,11 +1125,13 @@ export class Engine {
     if (!this.song) return
     // With the song's own click stem playing, the generated click stays silent.
     const bufs = this.audioClick ? null : renderClick(this.ctx, this.song, this.clickSound)
-    this.channels.get('accent')!.buffer = bufs?.accent ?? null
-    this.channels.get('q')!.buffer = bufs?.q ?? null
-    this.channels.get('e')!.buffer = bufs?.e ?? null
-    this.channels.get('s')!.buffer = bufs?.s ?? null
-    if (this.playing) this.seek(this.position)
+    for (const id of ['accent', 'q', 'e', 's'] as const) {
+      const ch = this.channels.get(id)!
+      const buffer = bufs?.[id] ?? null
+      if (ch.buffer === buffer) continue
+      ch.buffer = buffer
+      if (this.playing) this.changeOver(ch)
+    }
   }
 
   /** Call after mutating song.sections so an active loop follows its section. */
@@ -1130,10 +1144,14 @@ export class Engine {
       this.clearFadeOut()
       if (this.playing) this.scheduleFadeOut()
     }
-    if (!this.loop) return
-    const idx = this.song.sections.findIndex((s) => s.id === this.loop!.sectionId)
-    if (idx < 0) this.setLoop(null)
-    else this.setLoop(this.loop.sectionId, this.loop.mode)
+    if (this.loop) {
+      // Not a section that's gone or cut: its music would go round with no button left to stop it.
+      const own = this.song.sections.find((s) => s.id === this.loop!.sectionId)
+      if (!own || own.skip) this.setLoop(null)
+      else this.setLoop(own.id, this.loop.mode)
+    }
+    // The section playing was cut: on to where the music picks up again.
+    if (this.playing && pastCut(this.song, this.position) !== null) this.seek(this.position)
   }
 
   get currentSong() {
@@ -1143,11 +1161,14 @@ export class Engine {
   // --------------------------------------------------------------- transport
 
   get position(): number {
-    if (!this.playing) return this.pausedPos
-    const now = this.ctx.currentTime
+    return this.playing ? this.positionAt(this.ctx.currentTime) : this.pausedPos
+  }
+
+  /** Where playback is, or will be, at a time on the audio clock: a jump on its way counts once it lands. */
+  private positionAt(time: number): number {
     let base = { ctxTime: this.startCtxTime, offset: this.startOffset }
-    if (now < this.startCtxTime && this.prevBase) base = this.prevBase
-    let p = base.offset + Math.max(0, now - base.ctxTime)
+    if (time < this.startCtxTime && this.prevBase) base = this.prevBase
+    let p = base.offset + Math.max(0, time - base.ctxTime)
     const l = this.loop
     if (l && base.offset < l.end && p >= l.end) {
       p = l.start + ((p - l.end) % (l.end - l.start))
@@ -1162,42 +1183,125 @@ export class Engine {
   private startSources(offset: number, when: number) {
     // Starting inside a cut section starts where its music picks up again.
     if (this.song) offset = pastCut(this.song, offset) ?? offset
-    const l = this.loop
-    for (const ch of this.channels.values()) {
-      if (!ch.buffer) continue
-      const src = this.ctx.createBufferSource()
-      src.buffer = ch.buffer
-      if (l && offset < l.end) {
-        src.loop = true
-        src.loopStart = l.start
-        src.loopEnd = l.end
-      }
-      src.connect(ch.input)
-      src.start(when, Math.min(offset, ch.buffer.duration))
-      this.sources.push(src)
-      this.sourceChannel.set(src, ch)
-    }
+    for (const ch of this.channels.values()) if (ch.buffer) this.sources.push(this.startSource(ch, ch.buffer, offset, when))
     this.startCtxTime = when
     this.startOffset = offset
     this.lastTickPos = null
   }
 
+  private startSource(ch: Channel, buffer: AudioBuffer, offset: number, when: number) {
+    const src = this.ctx.createBufferSource()
+    src.buffer = buffer
+    this.loopSource(src, offset)
+    src.connect(ch.input)
+    src.start(when, Math.min(offset, buffer.duration))
+    this.sourceChannel.set(src, ch)
+    return src
+  }
+
+  /** Keeps a source playing from `from` in the section being repeated, unless it's already past it. */
+  private loopSource(src: AudioBufferSourceNode, from: number) {
+    const l = this.loop
+    if (l) {
+      src.loopStart = l.start
+      src.loopEnd = l.end
+    }
+    src.loop = !!l && from < l.end
+  }
+
+  /**
+   * Stops what's playing (and what a jump on its way is still leaving) now, or at `when`: where a
+   * jump or a skipped cut lands. Until then it can still be stopped (`leaving`).
+   */
   private stopSources(when?: number) {
-    for (const s of this.sources) {
-      try {
-        s.stop(when)
-      } catch {
-        /* already stopped */
-      }
-    }
+    const old = this.sources
+    this.sources = []
     if (when === undefined) {
-      for (const s of this.sources) s.disconnect()
-      this.sources = []
-    } else {
-      const old = this.sources
-      this.sources = []
-      window.setTimeout(() => old.forEach((s) => s.disconnect()), (when - this.ctx.currentTime) * 1000 + 200)
+      old.push(...this.leaving)
+      this.leaving = []
+      for (const s of old) {
+        this.stopSource(s)
+        s.disconnect()
+      }
+      return
     }
+    this.leaving.push(...old)
+    for (const s of old) {
+      s.onended = () => {
+        s.disconnect()
+        this.leaving = this.leaving.filter((x) => x !== s)
+      }
+      this.stopSource(s, when)
+    }
+  }
+
+  private stopSource(s: AudioBufferSourceNode, when?: number) {
+    try {
+      s.stop(when)
+    } catch {
+      /* already stopped */
+    }
+  }
+
+  /** Takes back a jump (or a skipped cut) that hasn't landed: what's playing plays on. */
+  private stayHere() {
+    if (!this.playing || !this.prevBase || this.ctx.currentTime >= this.startCtxTime) return
+    const staying = this.leaving
+    this.leaving = []
+    this.stopSources()
+    this.sources = staying
+    for (const s of staying) {
+      s.onended = null
+      // Stopping again, far off, is how a stop already scheduled is taken back.
+      this.stopSource(s, 1e9)
+    }
+    this.startCtxTime = this.prevBase.ctxTime
+    this.startOffset = this.prevBase.offset
+    this.prevBase = null
+    this.pendingJump = null
+  }
+
+  /**
+   * A channel's new audio (the cues made, the click rendered again) comes in where the song is, the
+   * others playing on. Starting them all again would leave a gap in the music, and undo a jump on
+   * its way, a loop waiting further on or a fade-in.
+   */
+  private changeOver(ch: Channel) {
+    const at = this.ctx.currentTime + 0.03
+    const old = (list: AudioBufferSourceNode[]) => list.filter((s) => this.sourceChannel.get(s) === ch)
+    const others = (list: AudioBufferSourceNode[]) => list.filter((s) => this.sourceChannel.get(s) !== ch)
+    const going = old(this.sources)
+    const left = old(this.leaving)
+    this.sources = others(this.sources)
+    const drop = (s: AudioBufferSourceNode, when?: number) => {
+      s.onended = () => s.disconnect()
+      this.stopSource(s, when)
+    }
+    if (at >= this.startCtxTime) {
+      for (const s of going) drop(s, at)
+      if (ch.buffer) this.sources.push(this.startSource(ch, ch.buffer, this.positionAt(at), at))
+      return
+    }
+    // A jump on its way (or a start a moment off): the new audio waits for it, and what's playing
+    // until then changes over too.
+    for (const s of going) drop(s)
+    if (ch.buffer) this.sources.push(this.startSource(ch, ch.buffer, this.startOffset, this.startCtxTime))
+    if (!this.prevBase) return
+    this.leaving = others(this.leaving)
+    for (const s of left) drop(s, at)
+    if (!ch.buffer) return
+    const s = this.startSource(ch, ch.buffer, this.positionAt(at), at)
+    s.onended = () => {
+      s.disconnect()
+      this.leaving = this.leaving.filter((x) => x !== s)
+    }
+    this.stopSource(s, this.startCtxTime)
+    this.leaving.push(s)
+  }
+
+  /** The loop keeping playback in its section from `at`: none, if the loop's section is already behind. */
+  private holding(at = this.position): Loop | null {
+    return this.loop && at < this.loop.end ? this.loop : null
   }
 
   /**
@@ -1296,33 +1400,37 @@ export class Engine {
       this.seek(target)
       return
     }
-    if (this.pendingJump) {
-      // Re-target a jump that hasn't landed yet: keep its landing time.
-      const when = this.pendingJump.when
-      this.stopSources()
-      this.startSources(target, when)
-      this.clearFadeOut(when)
-      this.pendingJump = { sectionId, when }
-      this.emit()
-      return
-    }
-    const pos = this.position
-    let landAt: number
-    if (mode === 'bar') {
-      landAt = nextBar(song, pos + 0.02)
-    } else {
-      const cur = song.sections.findIndex((_, i) => sectionEnd(song, i) > pos)
-      landAt = this.loop ? this.loop.end : sectionEnd(song, Math.max(0, cur))
-    }
-    const when = this.ctx.currentTime + Math.max(0.03, landAt - pos)
+    // A cut about to be skipped: the jump leaves from here instead.
+    if (!this.pendingJump) this.stayHere()
     if (this.loop && this.loop.sectionId !== sectionId) {
       // Let the current pass of the loop finish, then leave it.
-      for (const s of this.sources) s.loop = false
+      for (const s of [...this.sources, ...this.leaving]) s.loop = false
       this.rebase()
       this.loop = null
     }
-    this.prevBase = { ctxTime: this.startCtxTime, offset: this.startOffset }
-    this.stopSources(when)
+    let when: number
+    if (this.pendingJump) {
+      // Re-target a jump that hasn't landed yet: what's playing goes on until its landing time.
+      when = this.pendingJump.when
+      const leaving = this.leaving
+      this.leaving = []
+      this.stopSources()
+      this.leaving = leaving
+    } else {
+      const pos = this.position
+      let landAt: number
+      if (mode === 'bar') {
+        // At the next bar, or at a cut that comes first (its music isn't heard).
+        landAt = Math.min(nextBar(song, pos + 0.02), nextCut(song, pos - 0.001)?.start ?? Infinity)
+      } else {
+        // At the end of the section playing (in a loop, of this pass), wherever a loop may wait.
+        const cur = song.sections.findIndex((_, i) => sectionEnd(song, i) > pos)
+        landAt = sectionEnd(song, Math.max(0, cur))
+      }
+      when = this.ctx.currentTime + Math.max(0.03, landAt - pos)
+      this.prevBase = { ctxTime: this.startCtxTime, offset: this.startOffset }
+      this.stopSources(when)
+    }
     this.startSources(target, when)
     // A fade-out under way stops where the jump lands; the fade comes again if the song reaches it.
     this.clearFadeOut(when)
@@ -1333,38 +1441,39 @@ export class Engine {
   /** Re-anchors the position calculation at "now" so live loop changes stay consistent. */
   private rebase() {
     if (!this.playing) return
+    const now = this.ctx.currentTime
     const pos = this.position
+    if (now < this.startCtxTime) {
+      // A jump on its way lands when and where it was going to; only what plays until then moves on.
+      if (this.prevBase) this.prevBase = { ctxTime: now, offset: pos }
+      return
+    }
     this.startOffset = pos
-    this.startCtxTime = this.ctx.currentTime
+    this.startCtxTime = now
     this.prevBase = null
   }
 
   setLoop(sectionId: string | null, mode: LoopMode = 'forever') {
     const song = this.song
     if (!song) return
-    this.rebase()
-    if (sectionId === null) {
-      this.loop = null
-      for (const s of this.sources) s.loop = false
-    } else {
+    let loop: Loop | null = null
+    if (sectionId !== null) {
       const idx = song.sections.findIndex((s) => s.id === sectionId)
       if (idx < 0) return
-      const start = song.sections[idx].start
-      const end = sectionEnd(song, idx)
-      this.loop = { sectionId, start, end, mode }
-      // While a loop holds playback, the fade waits: the tracks come back up.
-      this.clearFadeOut()
-      const pos = this.position
-      for (const s of this.sources) {
-        if (pos < end) {
-          s.loopStart = start
-          s.loopEnd = end
-          s.loop = true
-        } else {
-          s.loop = false
-        }
-      }
+      loop = { sectionId, start: song.sections[idx].start, end: sectionEnd(song, idx), mode }
     }
+    const inLoop = (t: number) => !!loop && t >= loop.start && t < loop.end
+    // Repeating the section playing now is staying in it: a jump on its way out is taken back.
+    if (inLoop(this.position) && !inLoop(this.startOffset)) this.stayHere()
+    this.rebase()
+    this.loop = loop
+    const pos = this.position
+    for (const s of this.leaving) this.loopSource(s, pos)
+    // A jump on its way plays from where it lands.
+    const from = this.ctx.currentTime < this.startCtxTime ? this.startOffset : pos
+    for (const s of this.sources) this.loopSource(s, from)
+    // While a loop holds playback, the fade waits: the tracks come back up.
+    if (this.holding(pos)) this.clearFadeOut()
     this.emit()
   }
 
@@ -1446,7 +1555,8 @@ export class Engine {
     this.fading = null
   }
 
-  onEnded(fn: () => void) {
+  /** The song played to its end. `faded`: under a Fade Out from the Fade button, which stops the music there. */
+  onEnded(fn: (faded: boolean) => void) {
     this.endedListeners.add(fn)
     return () => {
       this.endedListeners.delete(fn)
@@ -1489,7 +1599,7 @@ export class Engine {
   private scheduleFadeOut(ahead = false) {
     const song = this.song!
     const f = fadeOut(song)
-    if (!f || !this.fadeArmed || this.fadeOutScheduled || this.loop) return
+    if (!f || !this.fadeArmed || this.fadeOutScheduled || this.holding()) return
     const now = this.ctx.currentTime
     // Before a scheduled start (a jump or a cut on its way), the position still runs on the old start.
     if (now < this.startCtxTime && !this.prevBase) return
@@ -1547,10 +1657,11 @@ export class Engine {
     }
     // A cut section coming up: carry on from the end of it at the same instant, as a section jump
     // does. (Not while a loop holds playback in its section, or a jump is landing.)
-    if (!this.loop && !this.pendingJump && this.ctx.currentTime >= this.startCtxTime) {
+    if (!this.pendingJump && this.ctx.currentTime >= this.startCtxTime) {
       const at = this.position
       const cut = nextCut(this.song, at - 0.001)
-      if (cut && cut.start - at < 0.25) {
+      const loop = this.holding(at)
+      if (cut && cut.start - at < 0.25 && !(loop && loop.end <= cut.start)) {
         const when = Math.max(this.ctx.currentTime + 0.005, this.startCtxTime + (cut.start - this.startOffset))
         this.prevBase = { ctxTime: this.startCtxTime, offset: this.startOffset }
         this.stopSources(when)
@@ -1564,13 +1675,16 @@ export class Engine {
     const h = this.handoffAt
     // Measured as heard: skipping a cut that ends at the hand-off point is still running across it.
     const heard = (t: number) => toHeard(this.song!, t)
-    if (h !== null && !this.loop && last !== null && last < h && pos >= h && heard(pos) - heard(last) < 1.5) {
+    // Not out of a loop, nor when it's about to jump elsewhere or is being faded out to a stop.
+    const leavingSong = !this.holding(pos) && !this.pendingJump && this.fading !== 'out'
+    if (h !== null && leavingSong && last !== null && last < h && pos >= h && heard(pos) - heard(last) < 1.5) {
       this.handoffListeners.forEach((fn) => fn())
       return
     }
     this.scheduleFadeOut()
-    if (!this.loop && !this.pendingJump && this.position >= this.endOfSong()) {
+    if (!this.pendingJump && this.position >= this.endOfSong() && !this.holding()) {
       const end = this.endOfSong()
+      const faded = this.fading === 'out'
       this.stopSources()
       this.resetStemFades()
       this.playing = false
@@ -1579,7 +1693,7 @@ export class Engine {
       this.cancelFade()
       this.sendMidi([0xfc])
       this.emit()
-      this.endedListeners.forEach((fn) => fn())
+      this.endedListeners.forEach((fn) => fn(faded))
     }
   }
 
