@@ -2,7 +2,7 @@
 // of it in the same frame, and only while something does move. An open Player that's waiting for
 // its next song looks a few times a second whether anything has changed, and otherwise rests.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getSettings } from '../settings'
 
 /** Draws what has changed since the last time. Returns whether it's still moving. */
@@ -26,7 +26,7 @@ function frame(now: number) {
     try {
       if (draw(now)) awakeUntil = now + AWAKE_MS
     } catch (e) {
-      // It stops, rather than failing again at every frame; the others go on.
+      // It stops until the next render, rather than failing again at every frame; the others go on.
       drawings.delete(draw)
       reportError(e)
     }
@@ -55,14 +55,11 @@ export function wake() {
 export function useFrames(draw: Draw) {
   const latest = useRef(draw)
   latest.current = draw
+  const [run] = useState(() => (now: number) => latest.current(now))
+  // Drawn again after a render, which may have changed what there is to draw (one that failed gets another try).
   useEffect(() => {
-    const run: Draw = (now) => latest.current(now)
     drawings.add(run)
     wake()
-    return () => {
-      drawings.delete(run)
-    }
-  }, [])
-  // Drawn again after a render, which may have changed what there is to draw.
-  useEffect(wake)
+  })
+  useEffect(() => () => void drawings.delete(run), [run])
 }
