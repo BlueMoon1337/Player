@@ -1,11 +1,11 @@
 {
-  "version": "1.4.31",
-  "notes": "- Setlists & Library and the song map's choices fit on a phone\n- Right-clicks, renaming, the tempo box and deleting songs behave\n- Stop, section jumps and loops keep the audio and the clock together\n- Stems that end early stay in time in a repeated section",
-  "date": "2026-12-23T23:44:06.804Z",
+  "version": "1.4.32",
+  "notes": "- Copy Link and Copy Command in the update window work\n- Importing a download takes a third of the time\n- Big libraries open at once, and the arrow keys keep the selected song in view\n- Player uses less of the processor, at rest and while playing\n- Songs open faster and take half the memory",
+  "date": "2026-12-24T17:03:36.320Z",
   "interface": {
-    "file": "Player-1.4.31-update.zip",
-    "sha512": "45f651e9a2cc706528d2abc8037daa57b405e35a3b27d3839ffd44c31b4340b1d7a88570b4373931926ac8c01f49701b47995cd722632b2b070d82751508613f",
+    "file": "Player-1.4.32-update.zip",
+    "sha512": "0c6acf23e030178b3e53cc3ec9906e6d1a6137e73e86199e73ff71018bdaffd6e7a8d19de0ae25216b7b6f79e3f8a640e24e36327a63b66a1d0585a615b14d2c",
     "electron": "44.7.0",
-    "signature": "weC2UvFzfsMFd+7DOu4qIpha9gqTRUI+iXEMfKxRxjLo2J04CxPS2+R42l02l/PfID5XR/5T8pgqH0ceNurgDw=="
+    "signature": "9YWedwnCXffiNdG5ETbrq+RAl5x6UGpdAM/te17W13cU5+1W8ChLRCPUb40vwvrI3K8isH0lvAzWcLib0cU+CA=="
   }
 }
