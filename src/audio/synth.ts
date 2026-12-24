@@ -169,7 +169,8 @@ const DEMOS: DemoSpec[] = [
 ]
 
 function artwork(hue: number, title: string): string {
-  const initial = title.charAt(0)
+  // The first character, whole: an emoji is two of JavaScript's, and half of one can't go in a URL.
+  const initial = [...title][0].replace(/\p{Cs}/u, '').replace(/[&<]/, (c) => `&#${c.charCodeAt(0)};`)
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue},70%,55%)"/><stop offset="1" stop-color="hsl(${(hue + 60) % 360},60%,25%)"/></linearGradient></defs><rect width="80" height="80" fill="url(#g)"/><text x="40" y="52" font-family="sans-serif" font-size="34" font-weight="700" fill="rgba(255,255,255,0.85)" text-anchor="middle">${initial}</text></svg>`
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
 }

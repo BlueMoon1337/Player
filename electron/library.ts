@@ -46,7 +46,8 @@ export function safeFileName(name: string): string {
     .basename(name)
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
     .trim()
-  return cleaned.slice(-120) || 'stem'
+  // Cutting it to length can leave half an emoji at the start, which can't go in a URL.
+  return cleaned.slice(-120).replace(/^\p{Cs}/u, '') || 'stem'
 }
 
 async function writeJsonAtomic(file: string, data: unknown) {
