@@ -1,11 +1,11 @@
 {
-  "version": "1.4.32",
-  "notes": "- Copy Link and Copy Command in the update window work\n- Importing a download takes a third of the time\n- Big libraries open at once, and the arrow keys keep the selected song in view\n- Player uses less of the processor, at rest and while playing\n- Songs open faster and take half the memory",
-  "date": "2026-12-24T17:03:36.320Z",
+  "version": "1.4.33",
+  "notes": "- A meter, clock or playhead that failed to draw is tried again\n- A stem with a damaged header or invalid samples no longer hangs its song or shrinks its waveform\n- A song whose title starts with an emoji no longer keeps the library from opening",
+  "date": "2026-12-24T19:23:35.407Z",
   "interface": {
-    "file": "Player-1.4.32-update.zip",
-    "sha512": "0c6acf23e030178b3e53cc3ec9906e6d1a6137e73e86199e73ff71018bdaffd6e7a8d19de0ae25216b7b6f79e3f8a640e24e36327a63b66a1d0585a615b14d2c",
+    "file": "Player-1.4.33-update.zip",
+    "sha512": "5be6fa243dcd84f37777a14b89e99ff764a57f96921e725848dc87f07b4f88f9439b264b3af3947831f368fa194211b81c9d06e633aee9c35016dcd1e1d38b88",
     "electron": "44.7.0",
-    "signature": "9YWedwnCXffiNdG5ETbrq+RAl5x6UGpdAM/te17W13cU5+1W8ChLRCPUb40vwvrI3K8isH0lvAzWcLib0cU+CA=="
+    "signature": "X4PzaMVlMwDmyvYnEFP2cYn0uV1mPytg8BiXoLNG1OiUDbuIVfuWENJprI/EpL3ueLzfZ8P6E3XP5B/kDkz4Dw=="
   }
 }
