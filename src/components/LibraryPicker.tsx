@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useSettings } from '../settings'
 import { type Song, formatTime, sectionAbbrev, colorOf } from '../audio/types'
-import { SONG_DRAG, hasSections, librarySongs, useLibrary } from '../library/store'
+import { SONG_DRAG, compareNames, hasSections, librarySongs, useLibrary } from '../library/store'
 import {
   type SectionTimesEntry,
   copyText,
@@ -13,6 +13,7 @@ import {
 } from '../library/sectionTimes'
 import { formatStart } from '../library/timeText'
 import { confirmDialog } from './Ask'
+import { Cover } from './Cover'
 import { Popover } from './Popover'
 import { coverFallback } from '../audio/synth'
 
@@ -42,13 +43,11 @@ const UNKNOWN_ARTIST = 'Unknown Artist'
 const UNKNOWN_ALBUM = 'Unknown Album'
 const RECENT = 5
 
-const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
-
 /** The group of songs with no artist (or album) given; one named "Unknown Pleasures" isn't it. */
 const isUnknown = (name: string) => name === UNKNOWN_ARTIST || name === UNKNOWN_ALBUM
 
 /** Alphabetical, with the "Unknown" group last. */
-const byName = (a: string, b: string) => (isUnknown(a) ? 1 : 0) - (isUnknown(b) ? 1 : 0) || collator.compare(a, b)
+const byName = (a: string, b: string) => (isUnknown(a) ? 1 : 0) - (isUnknown(b) ? 1 : 0) || compareNames(a, b)
 
 /** The letter a name is filed under: accents dropped, digits and symbols under #. */
 function letterOf(name: string) {
@@ -126,7 +125,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
     setPages((ps) => (ps.length > 1 ? ps.slice(0, -1) : ps))
   }
 
-  const songs = useMemo(() => librarySongs(lib).sort((a, b) => collator.compare(a.title, b.title)), [lib])
+  const songs = useMemo(() => librarySongs(lib), [lib])
   const albums = useMemo(() => groupBy(songs, albumOf), [songs])
   const artists = useMemo(() => groupBy(songs, artistOf), [songs])
   const recent = useMemo(
@@ -151,7 +150,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
         e.dataTransfer.effectAllowed = 'copy'
       }}
     >
-      <img src={s.artwork} alt="" draggable={false} onError={coverFallback(s.title)} />
+      <Cover src={s.artwork} title={s.title} />
       <span className="lp-text">
         <span className="lp-name">{s.title}</span>
         <span className="lp-sub">{sub}</span>
@@ -174,7 +173,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
           go({ kind: 'songs', title: g.name, [kind]: isUnknown(g.name) ? null : g.name })
         }
       >
-        <img src={g.songs[0].artwork} alt="" draggable={false} onError={coverFallback(g.songs[0].title)} />
+        <Cover src={g.songs[0].artwork} title={g.songs[0].title} />
         <span className="lp-text">
           <span className="lp-name">{g.name}</span>
           <span className="lp-sub">{sub}</span>
@@ -191,7 +190,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
     const s = lib.songs[e.songId]
     return (
       <button key={e.songId} className="lp-row lp-song" onClick={() => go({ kind: 'time', id: e.songId })}>
-        <img src={s?.artwork ?? ''} alt="" draggable={false} onError={coverFallback(e.title)} />
+        <Cover src={s?.artwork} title={e.title} />
         <span className="lp-text">
           <span className="lp-name">{e.title}</span>
           <span className="lp-sub">
@@ -206,7 +205,8 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
   }
 
   /** Library songs that can be added: they have sections of their own, and none saved yet. */
-  const addable = songs.filter((s) => !savedFor(s.id))
+  const savedIds = new Set(saved.map((e) => e.songId))
+  const addable = songs.filter((s) => !savedIds.has(s.id))
   const addSongs = (list: Song[]) => {
     for (const s of list) recordSectionTimes(s)
     setTimesNote(`Added ${list.length === 1 ? `“${list[0].title}”` : `${list.length} songs`} to Section Times`)
@@ -220,7 +220,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
     title = 'Search'
     const found = [...saved]
       .filter((e) => [e.title, e.artist].some((t) => t.toLowerCase().includes(q)))
-      .sort((a, b) => collator.compare(a.title, b.title))
+      .sort((a, b) => compareNames(a.title, b.title))
     body = found.length ? <>{found.map(timesRow)}</> : <div className="lp-empty">No saved section times match “{query}”.</div>
   } else if (q) {
     title = 'Search'
@@ -282,7 +282,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
     body = <Lettered items={artists} name={(g) => g.name} row={(g) => groupRow(g, 'artist')} />
   } else if (page.kind === 'times') {
     title = 'Section Times'
-    const list = [...saved].sort((a, b) => collator.compare(a.title, b.title))
+    const list = [...saved].sort((a, b) => compareNames(a.title, b.title))
     body = (
       <>
         <div className="lp-times-intro">
@@ -329,7 +329,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
             const ok = hasSections(s)
             return (
               <div className="lp-row lp-song lp-add-row">
-                <img src={s.artwork} alt="" draggable={false} onError={coverFallback(s.title)} />
+                <Cover src={s.artwork} title={s.title} />
                 <span className="lp-text">
                   <span className="lp-name">{s.title}</span>
                   <span className="lp-sub">

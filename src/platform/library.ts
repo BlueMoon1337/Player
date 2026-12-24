@@ -1,8 +1,9 @@
-import { DECODERS, decodeAudio, isOutOfMemory, mapLimit } from '../audio/decoder'
+import { DECODERS, decodeAudio, isOutOfMemory } from '../audio/decoder'
 import { type ImportResult, type StemSource, importStems } from '../audio/importer'
 import { songArtwork } from '../audio/synth'
 import type { Song, Stem } from '../audio/types'
 import { parseSongName } from '../import/multitracks'
+import { mapLimit } from '../mapLimit'
 import { type CreatedSong, type DesktopAPI, type SongRecord, mediaUrl } from './types'
 
 export function recordFromSong(song: Song): SongRecord {

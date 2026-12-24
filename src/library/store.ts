@@ -172,8 +172,12 @@ export async function loadLibrary(): Promise<void> {
 
 // --------------------------------------------------------------- reading
 
+/** Alphabetical order: accents and capitals aside, and "Song 2" before "Song 10". */
+export const compareNames = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true }).compare
+
+/** Every song there is, by title. */
 export function librarySongs(s = state): Song[] {
-  return Object.values(s.songs).sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
+  return Object.values(s.songs).sort((a, b) => compareNames(a.title, b.title))
 }
 
 export function currentSetlist(s = state): Setlist {

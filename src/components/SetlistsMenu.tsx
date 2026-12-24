@@ -4,6 +4,7 @@ import { KEYS, type Song, formatTime, keyRoot } from '../audio/types'
 import { desktop } from '../platform'
 import {
   addToSetlist,
+  compareNames,
   currentSetlist,
   deleteSetlist,
   deleteSong,
@@ -25,7 +26,7 @@ import {
 import { differsFromSaved, recordSectionTimes, savedTimesFor, useSectionTimes } from '../library/sectionTimes'
 import { SectionTimesView } from './SectionTimesView'
 import { type MenuEntry, confirmDelete, isAsking, isMenuOpen, promptDialog, showContextMenu } from './Ask'
-import { coverFallback } from '../audio/synth'
+import { Cover, rowKeys } from './Cover'
 
 interface Props {
   currentSongId: string | null
@@ -84,12 +85,11 @@ const loadSort = (): LibrarySort => {
   }
 }
 
-const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
-const byTitle = (a: Song, b: Song) => collator.compare(a.title, b.title)
+const byTitle = (a: Song, b: Song) => compareNames(a.title, b.title)
 /** Library orders: by title; by artist (songs without one last), then title; by key (C, Db, D… minor after major), then title. */
 const SORTS: Record<LibrarySort, (a: Song, b: Song) => number> = {
   title: byTitle,
-  artist: (a, b) => (!a.artist ? 1 : 0) - (!b.artist ? 1 : 0) || collator.compare(a.artist ?? '', b.artist ?? '') || byTitle(a, b),
+  artist: (a, b) => (!a.artist ? 1 : 0) - (!b.artist ? 1 : 0) || compareNames(a.artist ?? '', b.artist ?? '') || byTitle(a, b),
   key: (a, b) =>
     KEYS.indexOf(keyRoot(a.key)) - KEYS.indexOf(keyRoot(b.key)) ||
     Number(/m$/.test(a.key)) - Number(/m$/.test(b.key)) ||
@@ -189,6 +189,13 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
     if (selected !== null && selected >= shown.length) setSelected(shown.length ? shown.length - 1 : null)
   }, [shown.length, selected])
 
+  /** The arrow keys: to the next row (or the one before), which is brought into view. */
+  const moveSelection = (by: 1 | -1) => {
+    const i = selected === null ? 0 : Math.max(0, Math.min(shown.length - 1, selected + by))
+    setSelected(i)
+    listRef.current?.children[i]?.scrollIntoView({ block: 'nearest' })
+  }
+
   const deleteSelected = async () => {
     if (selected === null || !shown[selected]) return
     if (view === 'setlist') {
@@ -213,8 +220,8 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
       // A focused button or row presses itself rather than loading the selected song.
       else if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).closest('.setlists button, .setlists [role=button], .setlists a')) return
       else if (e.key === 'Delete' || e.key === 'Backspace') void deleteSelected()
-      else if (e.key === 'ArrowDown') setSelected((s) => Math.min(shown.length - 1, s === null ? 0 : s + 1))
-      else if (e.key === 'ArrowUp') setSelected((s) => Math.max(0, s === null ? 0 : s - 1))
+      else if (e.key === 'ArrowDown') moveSelection(1)
+      else if (e.key === 'ArrowUp') moveSelection(-1)
       else if (e.key === 'Enter' && selected !== null && shown[selected]) {
         if (view === 'library') add(shown[selected].id)
         else onLoadSong(shown[selected].id)
@@ -275,6 +282,7 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
     { label: 'Delete Setlist…', danger: true, onClick: () => void confirmDeleteSetlist(id) },
   ]
 
+  const keys = rowKeys(shown)
   return (
     <div className="menu-backdrop center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog setlists" role="dialog" aria-label="Setlists">
@@ -397,7 +405,7 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
               const inSetlist = view === 'library' ? current.songs.includes(song.id) : false
               return (
                 <div
-                  key={`${song.id}-${i}`}
+                  key={keys[i]}
                   role="option"
                   aria-selected={selected === i}
                   className={`sl-row ${view === 'library' ? 'lib' : ''} ${selected === i ? 'selected' : ''} ${song.id === currentSongId ? 'loaded' : ''} ${
@@ -442,7 +450,7 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
                   }}
                 >
                   {view === 'setlist' && <span className="sl-num">{i + 1}</span>}
-                  <img src={song.artwork} alt="" draggable={false} onError={coverFallback(song.title)} />
+                  <Cover src={song.artwork} title={song.title} />
                   <span className="sl-title">
                     {song.title}
                     {song.artist && <span className="sl-artist">{song.artist}</span>}

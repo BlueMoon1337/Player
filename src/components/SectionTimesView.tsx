@@ -6,7 +6,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSettings } from '../settings'
 import { type Song, colorOf, formatTime } from '../audio/types'
-import { coverFallback } from '../audio/synth'
 import {
   type SectionTimesEntry,
   copyText,
@@ -16,12 +15,11 @@ import {
   sectionsToText,
   useSectionTimes,
 } from '../library/sectionTimes'
-import { hasSections, librarySongs, useLibrary } from '../library/store'
+import { compareNames, hasSections, librarySongs, useLibrary } from '../library/store'
 import { formatStart } from '../library/timeText'
 import { confirmDialog } from './Ask'
+import { Cover } from './Cover'
 import { desktop } from '../platform'
-
-const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
 export function SectionTimesView({ onClose }: { onClose: () => void }) {
   // Section colours go by name (Settings ▸ Sections): re-drawn when one changes.
@@ -41,14 +39,12 @@ export function SectionTimesView({ onClose }: { onClose: () => void }) {
   const q = query.trim().toLowerCase()
   const matches = (title: string, artist?: string) => !q || [title, artist].some((t) => t?.toLowerCase().includes(q))
   const list = useMemo(
-    () => saved.filter((e) => matches(e.title, e.artist)).sort((a, b) => collator.compare(a.title, b.title)),
+    () => saved.filter((e) => matches(e.title, e.artist)).sort((a, b) => compareNames(a.title, b.title)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [saved, q],
   )
   const savedIds = new Set(saved.map((e) => e.songId))
-  const addable = librarySongs(lib)
-    .filter((s) => !savedIds.has(s.id) && matches(s.title, s.artist))
-    .sort((a, b) => collator.compare(a.title, b.title))
+  const addable = librarySongs(lib).filter((s) => !savedIds.has(s.id) && matches(s.title, s.artist))
   const ready = addable.filter(hasSections)
 
   const add = (songs: Song[]) => {
@@ -109,7 +105,7 @@ export function SectionTimesView({ onClose }: { onClose: () => void }) {
               const ok = hasSections(s)
               return (
                 <div key={s.id} className="sl-row st-row">
-                  <img src={s.artwork} alt="" draggable={false} onError={coverFallback(s.title)} />
+                  <Cover src={s.artwork} title={s.title} />
                   <span className="sl-title">
                     {s.title}
                     {s.artist && <span className="sl-artist">{s.artist}</span>}
@@ -147,7 +143,7 @@ export function SectionTimesView({ onClose }: { onClose: () => void }) {
                       }
                     }}
                   >
-                    <img src={song?.artwork ?? ''} alt="" draggable={false} onError={coverFallback(e.title)} />
+                    <Cover src={song?.artwork} title={e.title} />
                     <span className="sl-title">
                       {e.title}
                       {e.artist && <span className="sl-artist">{e.artist}</span>}

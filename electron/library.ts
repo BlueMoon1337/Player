@@ -3,11 +3,15 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { LibraryData, LibraryState, PadRecord, SetlistRecord, SongEnd, SongRecord } from '../src/platform/types'
 import { type Section, isSectionColor } from '../src/audio/types'
+import { mapLimit } from '../src/mapLimit'
 import { readPatiently } from './fileStream'
 
 const SONG_ENDS: SongEnd[] = ['cue', 'stay', 'link', 'overlap', 'crossfade']
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/
+
+/** Song folders read at the same time. In iCloud, each may have to come down first. */
+const AT_ONCE = 8
 
 export function assertId(id: unknown): asserts id is string {
   if (typeof id !== 'string' || !ID_RE.test(id)) throw new Error('Invalid song id')
@@ -226,23 +230,29 @@ export class Library {
     return path.join(this.songDir(id), file)
   }
 
+  /** The ids of the songs there are folders for. */
+  private async songFolders(): Promise<string[]> {
+    const entries = await fs.readdir(this.songsDir, { withFileTypes: true })
+    return entries.filter((e) => e.isDirectory() && ID_RE.test(e.name)).map((e) => e.name)
+  }
+
   async load(): Promise<LibraryData> {
     await fs.mkdir(this.songsDir, { recursive: true })
-    const songs: SongRecord[] = []
     /** Songs whose song.json is there (in some form) but couldn't be read: in iCloud, say. */
     const unreadable: string[] = []
-    for (const entry of await fs.readdir(this.songsDir, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !ID_RE.test(entry.name)) continue
+    const read = await mapLimit(await this.songFolders(), AT_ONCE, async (id) => {
       try {
-        const rec = repairSong(JSON.parse(await fs.readFile(path.join(this.songsDir, entry.name, 'song.json'), 'utf8')), entry.name)
-        if (rec) songs.push(rec)
-        else unreadable.push(entry.name)
+        const rec = repairSong(JSON.parse(await fs.readFile(path.join(this.songsDir, id, 'song.json'), 'utf8')), id)
+        if (!rec) unreadable.push(id)
+        return rec
       } catch {
         // Unfinished import or hand-edited file: skip rather than refuse to start.
-        if (await this.hasSongJson(entry.name)) unreadable.push(entry.name)
-        else await this.setAsideUnfinished(entry.name)
+        if (await this.hasSongJson(id)) unreadable.push(id)
+        else await this.setAsideUnfinished(id)
+        return null
       }
-    }
+    })
+    const songs = read.filter((rec): rec is SongRecord => !!rec)
     // The setlists. None on the first run; a file that can't be read (in iCloud and not coming
     // down, or saved by a newer Player) is reported, and the setlists aren't saved over it.
     let state: LibraryState | null = null
@@ -392,21 +402,13 @@ export class Library {
   /** Each song folder's size: everything in it, stems and cover. */
   async sizes(): Promise<Record<string, number>> {
     const out: Record<string, number> = {}
-    let entries: import('node:fs').Dirent[] = []
-    try {
-      entries = await fs.readdir(this.songsDir, { withFileTypes: true })
-    } catch {
-      return out
-    }
-    for (const entry of entries) {
-      if (!entry.isDirectory() || !ID_RE.test(entry.name)) continue
-      const dir = path.join(this.songsDir, entry.name)
+    await mapLimit(await this.songFolders().catch(() => []), AT_ONCE, async (id) => {
       let total = 0
-      for (const f of await fs.readdir(dir, { withFileTypes: true, recursive: true }).catch(() => [])) {
+      for (const f of await fs.readdir(this.songDir(id), { withFileTypes: true, recursive: true }).catch(() => [])) {
         if (f.isFile()) total += (await fs.stat(path.join(f.parentPath, f.name)).catch(() => null))?.size ?? 0
       }
-      out[entry.name] = total
-    }
+      out[id] = total
+    })
     return out
   }
 

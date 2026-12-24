@@ -1821,8 +1821,12 @@ button.link {
   flex: 1;
   overflow: auto;
   padding: 6px;
+  scroll-padding: 6px;
 }
 .sl-row {
+  /* In a long list, only the rows in view are laid out and drawn. */
+  content-visibility: auto;
+  contain-intrinsic-height: auto 34px;
   display: grid;
   grid-template-columns: auto 34px minmax(0, 1fr) 40px 70px 52px auto 26px;
   align-items: center;
@@ -1883,6 +1887,11 @@ button.link {
 .song-card img,
 .sl-row img {
   object-fit: cover;
+}
+/* A quiet tile until the cover has been read. */
+.sl-row img,
+.lp-song img {
+  background: var(--panel-2);
 }
 .sl-loaded {
   font-size: 10px;
@@ -2840,6 +2849,10 @@ button.smap-btn:hover {
 }
 .lp-body > div:has(> .lp-letter) > .lp-row::before {
   display: none;
+}
+.lp-song {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 48px;
 }
 .lp-song img {
   flex: none;

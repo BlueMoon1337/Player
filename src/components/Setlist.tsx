@@ -3,6 +3,7 @@ import type { Song } from '../audio/types'
 import type { SongEnd, SongEndSetting } from '../platform/types'
 import { SONG_DRAG } from '../library/store'
 import { type MenuEntry, showContextMenu } from './Ask'
+import { rowKeys } from './Cover'
 import { Popover } from './Popover'
 import { LumenBox } from './LumenBoxes'
 import { coverFallback } from '../audio/synth'
@@ -211,6 +212,7 @@ export function Setlist(p: Props) {
       if (id) p.onDropSong(id, at ?? songs.length)
     },
   }
+  const keys = rowKeys(songs)
   const dropClass = (i: number) => (dropAt === i ? 'drop-before' : '')
   const menu = (s: Song, i: number): MenuEntry[] => [
     { label: 'Load', onClick: () => onSelect(s.id, i) },
@@ -243,7 +245,7 @@ export function Setlist(p: Props) {
           const end = shownEnd(setting, i === songs.length - 1)
           return (
             <div
-              key={`${s.id}-${i}`}
+              key={keys[i]}
               data-index={i}
               className={`ecard-wrap ${i === p.currentIndex ? 'active' : ''} ${dropClass(i)} ${dragFrom === i ? 'dragging' : ''}`}
             >
@@ -340,7 +342,7 @@ export function Setlist(p: Props) {
       <LumenBox what="fade-music" seconds={p.fadeSeconds} />
       {songs.map((s, i) => (
         <div
-          key={`${s.id}-${i}`}
+          key={keys[i]}
           data-index={i}
           className={`song-card ${i === p.currentIndex ? 'active' : ''} ${dropClass(i)}`}
           onContextMenu={(e) => showContextMenu(e, menu(s, i))}
