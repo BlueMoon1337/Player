@@ -12,6 +12,7 @@ import zlib from 'node:zlib'
 import { type AbletonSong, parseAbleton } from '../src/import/ableton'
 import { isJunk, parseSongName, pickFiles } from '../src/import/multitracks'
 import { type ZipEntry, type ZipSource, baseName, checkSupported, dataStart, listZip } from '../src/import/zip'
+import { mapLimit } from '../src/mapLimit'
 import type { CreatedSong, ImportProgress } from '../src/platform/types'
 import { type Library, newSongId, uniqueFileName } from './library'
 
@@ -21,10 +22,18 @@ const isAudio = (p: string) => AUDIO_EXTENSIONS.includes(path.extname(p).slice(1
 
 type Report = (done: number, total: number, name: string) => void
 
+/** Files unzipped at the same time, each by a core of the processor. */
+const UNZIP_AT_ONCE = 4
+/** What's read from a zip at a time: enough that a hard disk doesn't spend its time going between the files. */
+const READ = 4 << 20
+/** What's unzipped at a time. (In Node's usual pieces of 16 KB it takes twice the work.) */
+const PIECE = 256 << 10
+
 /** Counts bytes (for progress) and the CRC-32 (to check each unzipped file) as they stream past. */
 function meter(onBytes: (n: number) => void) {
   const state = { crc: 0, bytes: 0 }
   const stream = new Transform({
+    highWaterMark: PIECE,
     transform(chunk: Buffer, _enc, done) {
       state.crc = zlib.crc32(chunk, state.crc)
       state.bytes += chunk.length
@@ -54,8 +63,8 @@ async function newSongFolder(lib: Library) {
 // ---------------------------------------------------------------------- zip
 
 /**
- * A zip on disk, open: its entries, and extracting one to a file (streamed, and checked against
- * its CRC-32 so a damaged download is caught). Close it when done.
+ * A zip on disk, open: its entries, and extracting them to files (streamed, and checked against
+ * their CRC-32 so a damaged download is caught). Close it when done.
  */
 export async function openZip(zipPath: string) {
   const fh = await fs.open(zipPath, 'r')
@@ -80,10 +89,10 @@ export async function openZip(zipPath: string) {
     if (entry.size === 0) throw new Error('empty file')
     const start = await dataStart(src, entry)
     const m = meter(onBytes)
-    const raw = createReadStream(zipPath, { start, end: start + entry.compressedSize - 1, highWaterMark: 1 << 20 })
-    const out = createWriteStream(dest)
+    const raw = createReadStream(zipPath, { start, end: start + entry.compressedSize - 1, highWaterMark: READ })
+    const out = createWriteStream(dest, { highWaterMark: PIECE })
     try {
-      if (entry.method === 8) await pipeline(raw, zlib.createInflateRaw(), m.stream, out)
+      if (entry.method === 8) await pipeline(raw, zlib.createInflateRaw({ chunkSize: PIECE }), m.stream, out)
       else await pipeline(raw, m.stream, out)
     } catch (e) {
       await fs.rm(dest, { force: true })
@@ -94,7 +103,37 @@ export async function openZip(zipPath: string) {
       throw new Error('it is damaged in the zip (checksum mismatch)')
     }
   }
-  return { src, entries, extract, close: () => fh.close() }
+  /**
+   * Extracts files into a folder, several at a time (those that aren't compressed one by one, as
+   * only the disk has work to do). Gives the ones that made it, in order, each with the name it
+   * was given there, and the ones that didn't. `onBytes` also gets the file started last.
+   */
+  const extractAll = async (wanted: ZipEntry[], dir: string, onBytes: (n: number, name: string) => void = () => {}) => {
+    const used = new Set(['song.json', 'pad.json'])
+    const named = wanted.map((entry) => {
+      const name = baseName(entry.name)
+      return { entry, name, file: uniqueFileName(name, used) }
+    })
+    let current = ''
+    const reasons = await mapLimit(named, wanted.some((e) => e.method === 8) ? UNZIP_AT_ONCE : 1, async ({ entry, name, file }) => {
+      current = name
+      try {
+        await extract(entry, path.join(dir, file), (n) => onBytes(n, current))
+        return null
+      } catch (e) {
+        return (e as Error).message
+      }
+    })
+    const files: { name: string; file: string }[] = []
+    const failed: { name: string; reason: string }[] = []
+    for (const [i, { name, file }] of named.entries()) {
+      const reason = reasons[i]
+      if (reason === null) files.push({ name, file })
+      else failed.push({ name, reason })
+    }
+    return { files, failed }
+  }
+  return { src, entries, extract, extractAll, close: () => fh.close() }
 }
 
 async function importZip(lib: Library, zipPath: string, report: Report): Promise<CreatedSong> {
@@ -112,31 +151,16 @@ async function importZip(lib: Library, zipPath: string, report: Report): Promise
     const art = picked.artwork ? byName.get(picked.artwork) : undefined
     const total = [...stems, ...(art ? [art] : [])].reduce((t, e) => t + e.size, 0)
     let done = 0
-
-    const extract = (entry: ZipEntry, dest: string) =>
-      zip.extract(entry, dest, (n) => {
-        done += n
-        report(done, total, baseName(entry.name))
-      })
-
-    const files: CreatedSong['files'] = []
-    const failed: CreatedSong['failed'] = []
-    const used = new Set<string>()
-    for (const entry of stems) {
-      const name = baseName(entry.name)
-      const file = uniqueFileName(name, used)
-      try {
-        await extract(entry, path.join(dir, file))
-        files.push({ name, file })
-      } catch (e) {
-        failed.push({ name, reason: (e as Error).message })
-      }
+    const progress = (n: number, name: string) => {
+      done += n
+      report(done, total, name)
     }
+    const { files, failed } = await zip.extractAll(stems, dir, progress)
     let artwork: string | undefined
     if (art) {
       const file = `artwork${path.extname(art.name).toLowerCase()}`
       try {
-        await extract(art, path.join(dir, file))
+        await zip.extract(art, path.join(dir, file), (n) => progress(n, baseName(art.name)))
         artwork = file
       } catch {
         /* a missing cover isn't worth failing over */

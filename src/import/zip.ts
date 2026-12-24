@@ -125,19 +125,30 @@ export function checkSupported(entry: ZipEntry) {
 
 export const baseName = (p: string) => p.replace(/^.*[\\/]/, '')
 
-let crcTable: Uint32Array | null = null
+/** For each byte, what it does to the CRC when none, 1, 2 or 3 others come after it. */
+let crcTables: Int32Array | null = null
+
+function makeCrcTables() {
+  const t = new Int32Array(4 * 256)
+  for (let n = 0; n < 256; n++) {
+    let c = n
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    t[n] = c
+  }
+  for (let n = 256; n < t.length; n++) t[n] = (t[n - 256] >>> 8) ^ t[t[n - 256] & 0xff]
+  return t
+}
 
 /** CRC-32 (as zip uses), continued from `crc` across chunks. For runtimes without zlib.crc32. */
 export function crc32(chunk: Uint8Array, crc = 0): number {
-  if (!crcTable) {
-    crcTable = new Uint32Array(256)
-    for (let n = 0; n < 256; n++) {
-      let c = n
-      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-      crcTable[n] = c >>> 0
-    }
+  const t = (crcTables ??= makeCrcTables())
+  let c = ~crc
+  let i = 0
+  // Four bytes at a time, which takes half as long as one by one.
+  for (; i + 3 < chunk.length; i += 4) {
+    c ^= chunk[i] | (chunk[i + 1] << 8) | (chunk[i + 2] << 16) | (chunk[i + 3] << 24)
+    c = t[768 + (c & 0xff)] ^ t[512 + ((c >>> 8) & 0xff)] ^ t[256 + ((c >>> 16) & 0xff)] ^ t[c >>> 24]
   }
-  let c = ~crc >>> 0
-  for (let i = 0; i < chunk.length; i++) c = crcTable[(c ^ chunk[i]) & 0xff] ^ (c >>> 8)
+  for (; i < chunk.length; i++) c = t[(c ^ chunk[i]) & 0xff] ^ (c >>> 8)
   return ~c >>> 0
 }

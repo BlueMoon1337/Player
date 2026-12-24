@@ -6,7 +6,6 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { isJunk } from '../src/import/multitracks'
 import { PAD_FILE, keyFromFileName, padNameFromFiles } from '../src/import/pads'
-import { baseName } from '../src/import/zip'
 import type { PadRecord } from '../src/platform/types'
 import { openZip } from './importer'
 import { type Library, newPadId, uniqueFileName } from './library'
@@ -37,17 +36,9 @@ async function importPadZip(lib: Library, zipPath: string, failed: Failed[]): Pr
     const wavs = zip.entries.filter((e) => PAD_FILE.test(e.name) && !isJunk(e.name)).sort((a, b) => a.name.localeCompare(b.name))
     const zipName = source.replace(/\.zip$/i, '').replace(/[\s_-]+/g, ' ').trim()
     const pad = await newPad(lib, zipName || padNameFromFiles(wavs.map((e) => e.name)))
-    const used = new Set<string>(['pad.json'])
-    for (const entry of wavs) {
-      const name = baseName(entry.name)
-      const file = uniqueFileName(name, used)
-      try {
-        await zip.extract(entry, lib.padPath(pad.id, file))
-        pad.files.push({ key: keyFromFileName(name), file })
-      } catch (e) {
-        failed.push({ name: `${source}: ${name}`, reason: (e as Error).message })
-      }
-    }
+    const got = await zip.extractAll(wavs, lib.padDir(pad.id))
+    pad.files = got.files.map(({ name, file }) => ({ key: keyFromFileName(name), file }))
+    failed.push(...got.failed.map(({ name, reason }) => ({ name: `${source}: ${name}`, reason })))
     return finish(lib, pad, source, failed)
   } finally {
     await zip.close()

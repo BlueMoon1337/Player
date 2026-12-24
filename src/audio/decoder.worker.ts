@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { unzip } from '../import/unzip'
 import { type DecodeRequest, type DecodeResponse, PEAK_FRAMES, letGo } from './decoder.shared'
 import { RateConverter } from './resample'
 import { type WavFile, WavError, readWav } from './wav'
@@ -12,6 +13,7 @@ const post = (res: DecodeResponse, transfer: Transferable[] = []) => (self as un
 async function bytesOf(input: DecodeRequest['input']): Promise<ArrayBuffer> {
   if (input instanceof ArrayBuffer) return input
   if (input instanceof Blob) return input.arrayBuffer()
+  if (typeof input !== 'string') return unzip(input)
   const res = await fetch(input)
   // The desktop app says why it couldn't read a file (fileStream.ts); a 404 is a missing file.
   if (!res.ok) throw new Error((await res.text().catch(() => '')).slice(0, 300) || (res.status === 404 ? 'file is missing from the library folder' : `HTTP ${res.status}`))

@@ -41,8 +41,13 @@ export interface StemSource {
   name: string
   /** File name in the song's library folder, when the stem lives on disk (desktop). */
   file?: string
-  /** The bytes, or a function that produces them when it's this stem's turn (e.g. unzipping). */
-  input: AudioInput | (() => Promise<AudioInput>)
+  input: AudioInput
+}
+
+/** Size of a file, when it's handed over as bytes (not a URL). */
+function sizeOf(input: AudioInput): number | null {
+  if (typeof input === 'string') return null
+  return input instanceof Blob ? input.size : input instanceof ArrayBuffer ? input.byteLength : input.entry.size
 }
 
 export function fileSource(f: File): StemSource {
@@ -111,9 +116,8 @@ export async function importStems(
   opts.onProgress?.(0, audio.length, audio[0].name)
   const results = await mapLimit(audio, DECODERS, async (src) => {
     try {
-      const input = typeof src.input === 'function' ? await src.input() : src.input
-      const bytes = typeof input === 'string' ? null : input instanceof Blob ? input.size : input.byteLength
-      const { buffer, meta } = await decodeAudio(ctx, input)
+      const bytes = sizeOf(src.input)
+      const { buffer, meta } = await decodeAudio(ctx, src.input)
       return { source: src, bytes, buffer, meta } as Decoded
     } catch (e) {
       // Out of memory says nothing about the file: it isn't skipped (or deleted), the import stops.

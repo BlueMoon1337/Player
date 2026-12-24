@@ -12,11 +12,11 @@ export const PAD_SOUNDS = [
 
 export type PadSoundId = (typeof PAD_SOUNDS)[number]['id']
 
-/** One WAV of an imported pad: the key its name gives, and where to read it (or how). */
+/** One WAV of an imported pad: the key its name gives, and where to read it. */
 export interface PadFile {
   key: string | null
   name: string
-  input: AudioInput | (() => Promise<AudioInput>)
+  input: AudioInput
 }
 
 /** A pad imported from a zip of WAVs (usually one per key). */
@@ -98,10 +98,7 @@ export class PadPlayer {
     const k = `${padId}/${file.name}`
     let p = this.buffers.get(k)
     if (!p) {
-      p = (async () => {
-        const input = typeof file.input === 'function' ? await file.input() : file.input
-        return (await decodeAudio(this.ctx, input)).buffer
-      })()
+      p = decodeAudio(this.ctx, file.input).then((d) => d.buffer)
       p.catch(() => this.buffers.delete(k))
     }
     this.buffers.delete(k)

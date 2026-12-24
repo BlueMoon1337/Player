@@ -1,8 +1,9 @@
 // What the decoder's two halves (decoder.ts in the window, decoder.worker.ts) say to each other.
+import type { Zipped } from '../import/unzip'
 import type { WavMeta } from './wav'
 
-/** Raw file bytes, a File/Blob, or a URL (e.g. a library stem) for the worker to read itself. */
-export type AudioInput = ArrayBuffer | Blob | string
+/** Raw file bytes, or for the worker to read itself: a File/Blob, one in a zip, or a URL (e.g. a library stem). */
+export type AudioInput = ArrayBuffer | Blob | Zipped | string
 
 export interface DecodeRequest {
   id: number
