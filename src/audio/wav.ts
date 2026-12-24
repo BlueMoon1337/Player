@@ -114,6 +114,9 @@ function g711Table(kind: 'alaw' | 'ulaw'): Float32Array {
   return t
 }
 
+/** Float files can hold samples that aren't numbers, or are infinite (a plug-in's mistake): they're silence. */
+const finite = (v: number) => (v - v === 0 ? v : 0)
+
 /** Frames compared before deciding: adding up a stretch's differences goes far faster than stopping at each. */
 const STRETCH = 4096
 
@@ -245,7 +248,8 @@ export function readWav(ab: ArrayBuffer): WavFile | null {
   if (!fmt) throw new WavError('missing "fmt " chunk')
   if (dataOffset < 0) throw new WavError('missing "data" chunk')
   const { tag, channels, sampleRate, blockAlign } = fmt
-  if (!channels || !sampleRate || !blockAlign) throw new WavError('invalid format header')
+  // A damaged header can ask for any rate: at 10 Hz, say, converting the sound would take all the memory there is.
+  if (!channels || !blockAlign || sampleRate < 1000 || sampleRate > 1_000_000) throw new WavError('invalid format header')
   const bytesPer = Math.floor(blockAlign / channels)
   const frames = Math.floor(dataLength / blockAlign)
 
@@ -280,14 +284,14 @@ export function readWav(ab: ArrayBuffer): WavFile | null {
     }
   } else if (tag === 3) {
     encoding = `${bytesPer * 8}-bit float`
-    if (bytesPer === 4) sample = (o) => dv.getFloat32(o, true)
-    else if (bytesPer === 8) sample = (o) => dv.getFloat64(o, true)
+    if (bytesPer === 4) sample = (o) => finite(dv.getFloat32(o, true))
+    else if (bytesPer === 8) sample = (o) => finite(Math.fround(dv.getFloat64(o, true)))
     if (packed && bytesPer === 4) {
       read = (into, channel, from) => {
         const at = dataOffset + from * blockAlign
         // Read where they are if that's a multiple of 4 bytes into the file, else from a copy.
         const data = at % 4 ? new Float32Array(ab.slice(at, at + into.length * blockAlign)) : new Float32Array(ab, at, into.length * channels)
-        for (let i = 0, k = channel; i < into.length; i++, k += channels) into[i] = data[k]
+        for (let i = 0, k = channel; i < into.length; i++, k += channels) into[i] = finite(data[k])
       }
     }
   } else if ((tag === 6 || tag === 7) && bytesPer === 1) {
