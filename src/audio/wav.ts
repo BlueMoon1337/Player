@@ -64,11 +64,16 @@ export interface WavFile {
   encoding: string
   meta: WavMeta
   /**
-   * Decodes to one Float32Array per channel. Needs no AudioContext, so it can run in a worker.
-   * Null when the sample encoding isn't one we decode; let the browser try instead.
+   * Decodes a channel's samples, from a frame on, until `into` is full. Needs no AudioContext, so
+   * it can run in a worker. Null when the sample encoding isn't one we decode; let the browser
+   * try instead.
    */
-  decodeChannels: (() => Float32Array[]) | null
+  read: ReadSamples | null
+  /** Whether both channels of a stereo file are the same sound (a mono part in a stereo file). */
+  dualMono: () => boolean
 }
+
+export type ReadSamples = (into: Float32Array, channel: number, from: number) => void
 
 export class WavError extends Error {}
 
@@ -107,6 +112,34 @@ function g711Table(kind: 'alaw' | 'ulaw'): Float32Array {
   if (kind === 'alaw') alawTable = t
   else ulawTable = t
   return t
+}
+
+/** Frames compared before deciding: adding up a stretch's differences goes far faster than stopping at each. */
+const STRETCH = 4096
+
+/** Whether a 16-bit stereo file's left and right are the same. (Chunks in a WAV start at even places.) */
+function samePairs(data: Int16Array): boolean {
+  for (let i = 0; i < data.length; ) {
+    let differ = 0
+    for (const end = Math.min(data.length, i + STRETCH * 2); i < end; i += 2) differ |= data[i] ^ data[i + 1]
+    if (differ) return false
+  }
+  return true
+}
+
+/** The same for a 24-bit one, whose six bytes a frame are read in twos: L1 L2, L3 R1, R2 R3. */
+function samePairs24(data: Int16Array): boolean {
+  for (let i = 0; i < data.length; ) {
+    let differ = 0
+    for (const end = Math.min(data.length, i + STRETCH * 3); i < end; i += 3) {
+      const a = data[i]
+      const b = data[i + 1]
+      const c = data[i + 2]
+      differ |= (a ^ (b >> 8)) | ((a >> 8) ^ c) | (b ^ (c >> 8))
+    }
+    if (differ & 255) return false
+  }
+  return true
 }
 
 /** Returns null if the bytes aren't a WAV container at all. Throws WavError if it's a broken one. */
@@ -223,37 +256,63 @@ export function readWav(ab: ArrayBuffer): WavFile | null {
   const meta: WavMeta = { markers, bpm, timeSig, title, artist, album, software, beatMap }
 
   let encoding: string
-  let read: ((o: number) => number) | null = null
+  let sample: ((o: number) => number) | null = null
+  // The usual formats have a loop of their own, several times as fast as one sample at a time. (WAV
+  // samples are little-endian, as is every machine Player runs on, so they can be read as they are.)
+  let read: ReadSamples | null = null
+  const packed = blockAlign === channels * bytesPer
   if (tag === 1) {
     encoding = `${bytesPer * 8}-bit PCM`
-    if (bytesPer === 1) read = (o) => (u8[o] - 128) / 128
-    else if (bytesPer === 2) read = (o) => dv.getInt16(o, true) / 32768
-    else if (bytesPer === 3) read = (o) => (((u8[o] | (u8[o + 1] << 8) | (u8[o + 2] << 16)) << 8) >> 8) / 8388608
-    else if (bytesPer === 4) read = (o) => dv.getInt32(o, true) / 2147483648
+    if (bytesPer === 1) sample = (o) => (u8[o] - 128) / 128
+    else if (bytesPer === 2) sample = (o) => dv.getInt16(o, true) / 32768
+    else if (bytesPer === 4) sample = (o) => dv.getInt32(o, true) / 2147483648
+    if (packed && bytesPer === 2) {
+      const data = new Int16Array(ab, dataOffset, frames * channels)
+      read = (into, channel, from) => {
+        for (let i = 0, k = from * channels + channel; i < into.length; i++, k += channels) into[i] = data[k] / 32768
+      }
+    } else if (bytesPer === 3) {
+      read = (into, channel, from) => {
+        for (let i = 0, o = dataOffset + from * blockAlign + channel * 3; i < into.length; i++, o += blockAlign) {
+          into[i] = ((u8[o] << 8) | (u8[o + 1] << 16) | (u8[o + 2] << 24)) / 2147483648
+        }
+      }
+    }
   } else if (tag === 3) {
     encoding = `${bytesPer * 8}-bit float`
-    if (bytesPer === 4) read = (o) => dv.getFloat32(o, true)
-    else if (bytesPer === 8) read = (o) => dv.getFloat64(o, true)
+    if (bytesPer === 4) sample = (o) => dv.getFloat32(o, true)
+    else if (bytesPer === 8) sample = (o) => dv.getFloat64(o, true)
+    if (packed && bytesPer === 4) {
+      read = (into, channel, from) => {
+        const at = dataOffset + from * blockAlign
+        // Read where they are if that's a multiple of 4 bytes into the file, else from a copy.
+        const data = at % 4 ? new Float32Array(ab.slice(at, at + into.length * blockAlign)) : new Float32Array(ab, at, into.length * channels)
+        for (let i = 0, k = channel; i < into.length; i++, k += channels) into[i] = data[k]
+      }
+    }
   } else if ((tag === 6 || tag === 7) && bytesPer === 1) {
     encoding = tag === 6 ? 'A-law' : 'µ-law'
     const table = g711Table(tag === 6 ? 'alaw' : 'ulaw')
-    read = (o) => table[u8[o]]
+    sample = (o) => table[u8[o]]
   } else {
     encoding = FORMAT_NAMES[tag] ?? `format 0x${tag.toString(16).padStart(4, '0')}`
   }
+  if (sample && !read) {
+    const at = sample
+    read = (into, channel, from) => {
+      for (let i = 0, o = dataOffset + from * blockAlign + channel * bytesPer; i < into.length; i++, o += blockAlign) into[i] = at(o)
+    }
+  }
 
-  const reader = read
-  const decodeChannels = reader
-    ? () => {
-        if (frames === 0) throw new WavError('no audio frames')
-        return Array.from({ length: channels }, (_, c) => {
-          const out = new Float32Array(frames)
-          let o = dataOffset + c * bytesPer
-          for (let f = 0; f < frames; f++, o += blockAlign) out[f] = reader(o)
-          return out
-        })
-      }
-    : null
+  const dualMono = () => {
+    if (channels !== 2) return false
+    if (packed && bytesPer === 2) return samePairs(new Int16Array(ab, dataOffset, frames * 2))
+    if (packed && bytesPer === 3) return samePairs24(new Int16Array(ab, dataOffset, frames * 3))
+    for (let o = dataOffset, end = dataOffset + frames * blockAlign; o < end; o += blockAlign) {
+      for (let k = o; k < o + bytesPer; k++) if (u8[k] !== u8[k + bytesPer]) return false
+    }
+    return true
+  }
 
-  return { sampleRate, channels, frames, encoding, meta, decodeChannels }
+  return { sampleRate, channels, frames, encoding, meta, read, dualMono }
 }

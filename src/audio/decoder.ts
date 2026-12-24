@@ -1,19 +1,7 @@
+import { type AudioInput, type DecodeRequest, type DecodeResponse, PEAK_FRAMES, letGo } from './decoder.shared'
 import type { WavMeta } from './wav'
 
-/** Raw file bytes, a File/Blob, or a URL (e.g. a library stem) for the worker to read itself. */
-export type AudioInput = ArrayBuffer | Blob | string
-
-export interface DecodeRequest {
-  id: number
-  input: AudioInput
-  /** The rate to deliver the samples at (the audio context's): converted in the worker if the file's differs. */
-  sampleRate: number
-}
-
-export type DecodeResponse =
-  | { id: number; kind: 'pcm'; sampleRate: number; channels: Float32Array[]; folded: boolean; meta: WavMeta }
-  | { id: number; kind: 'fallback'; data: ArrayBuffer; meta: WavMeta | null; encoding: string | null }
-  | { id: number; kind: 'error'; message: string }
+export type { AudioInput }
 
 export interface DecodedAudio {
   buffer: AudioBuffer
@@ -23,6 +11,10 @@ export interface DecodedAudio {
 /** Stereo files whose channels were the same, kept as one channel; they're played on both sides. */
 const foldedStereo = new WeakSet<AudioBuffer>()
 export const isFoldedStereo = (buffer: AudioBuffer) => foldedStereo.has(buffer)
+
+/** Each decoded stem's peaks, one for every PEAK_FRAMES frames; none for audio that came another way. */
+const stemPeaks = new WeakMap<AudioBuffer, Float32Array>()
+export const peaksOfStem = (buffer: AudioBuffer) => stemPeaks.get(buffer)
 
 /**
  * Frees audio that's been let go, now (the desktop app allows it): a song's stems take gigabytes,
@@ -38,6 +30,17 @@ export const isOutOfMemory = (e: unknown) => /allocation failed|out of memory|cr
 /** Frames copied per slice: ~2 MB per channel, a few tens of ms even on slow memory. */
 const COPY_SLICE = 1 << 19
 
+/** Lets the window draw and answer before going on. (setTimeout would wait for 4 ms each time.) */
+const breathe = () =>
+  new Promise<void>((resolve) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => {
+      port1.close()
+      resolve()
+    }
+    port2.postMessage(0)
+  })
+
 /**
  * AudioBuffers can only be filled on the main thread, and writing a long stem into fresh
  * memory takes most of a second, so copy in slices and let frames render in between.
@@ -46,7 +49,7 @@ async function fillBuffer(buffer: AudioBuffer, channels: Float32Array[]) {
   const length = channels[0].length
   for (let off = 0; off < length; off += COPY_SLICE) {
     channels.forEach((c, i) => buffer.copyToChannel(c.subarray(off, off + COPY_SLICE), i, off))
-    if (off + COPY_SLICE < length) await new Promise((r) => setTimeout(r, 0))
+    if (off + COPY_SLICE < length) await breathe()
   }
 }
 
@@ -67,6 +70,8 @@ export async function padTo(ctx: BaseAudioContext, buffer: AudioBuffer, seconds:
     Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i)),
   )
   if (foldedStereo.has(buffer)) foldedStereo.add(padded)
+  const peaks = stemPeaks.get(buffer)
+  if (peaks) stemPeaks.set(padded, peaks)
   return padded
 }
 
@@ -82,6 +87,7 @@ interface PooledWorker {
 }
 const pool: PooledWorker[] = []
 let nextId = 1
+/** What hears each decode's messages, until its last. */
 const pending = new Map<number, (r: DecodeResponse) => void>()
 
 /** The least busy decoder (starting new ones until the pool is full). */
@@ -90,10 +96,11 @@ function getWorker(): Worker {
   if (!pick && pool.length < DECODERS) {
     const worker = new Worker(new URL('./decoder.worker.ts', import.meta.url), { type: 'module' })
     const entry: PooledWorker = { worker, busy: 0 }
-    worker.onmessage = (e: MessageEvent<DecodeResponse>) => {
+    worker.onmessage = ({ data }: MessageEvent<DecodeResponse>) => {
+      pending.get(data.id)?.(data)
+      if (data.kind === 'start' || data.kind === 'piece') return
       entry.busy--
-      pending.get(e.data.id)?.(e.data)
-      pending.delete(e.data.id)
+      pending.delete(data.id)
     }
     pool.push(entry)
     pick = entry
@@ -126,18 +133,33 @@ export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, in
  */
 export async function decodeAudio(ctx: BaseAudioContext, input: AudioInput, seconds = 0): Promise<DecodedAudio> {
   const id = nextId++
-  const res = await new Promise<DecodeResponse>((resolve) => {
-    pending.set(id, resolve)
+  const res = await new Promise<DecodedAudio | Extract<DecodeResponse, { kind: 'fallback' }>>((resolve, reject) => {
+    let buffer: AudioBuffer | null = null
+    let peaks = new Float32Array(0)
+    pending.set(id, (r) => {
+      if (r.kind === 'start') {
+        try {
+          buffer = ctx.createBuffer(r.channels, Math.max(r.frames, framesFor(seconds, r.sampleRate)), r.sampleRate)
+          peaks = new Float32Array(Math.ceil(r.frames / PEAK_FRAMES))
+          if (r.folded) foldedStereo.add(buffer)
+          stemPeaks.set(buffer, peaks)
+        } catch (e) {
+          // Not enough memory for it: the pieces on their way are let go as they come.
+          reject(e)
+        }
+      } else if (r.kind === 'piece') {
+        r.channels.forEach((c, i) => {
+          buffer?.copyToChannel(c, i, r.at)
+          letGo(c.buffer)
+        })
+        if (buffer) peaks.set(r.peaks, r.at / PEAK_FRAMES)
+      } else if (r.kind === 'done') resolve({ buffer: buffer!, meta: r.meta })
+      else if (r.kind === 'error') reject(new Error(r.message))
+      else resolve(r)
+    })
     getWorker().postMessage({ id, input, sampleRate: ctx.sampleRate } satisfies DecodeRequest, input instanceof ArrayBuffer ? [input] : [])
   })
-  if (res.kind === 'error') throw new Error(res.message)
-  if (res.kind === 'pcm') {
-    const frames = Math.max(res.channels[0].length, framesFor(seconds, res.sampleRate))
-    const buffer = ctx.createBuffer(res.channels.length, frames, res.sampleRate)
-    await fillBuffer(buffer, res.channels)
-    if (res.folded) foldedStereo.add(buffer)
-    return { buffer, meta: res.meta }
-  }
+  if ('buffer' in res) return res
   let buffer: AudioBuffer
   try {
     buffer = await ctx.decodeAudioData(res.data)
