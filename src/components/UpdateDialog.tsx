@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { confirmDialog, isAsking, isMenuOpen } from './Ask'
+import { copyText } from '../library/sectionTimes'
 import {
   REPOSITORY_NAME,
   checkForUpdates,
@@ -24,7 +25,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
       type="button"
       className="small"
       onClick={() =>
-        void navigator.clipboard.writeText(text).then(() => {
+        void copyText(text).then(() => {
           setCopied(true)
           window.setTimeout(() => setCopied(false), 1500)
         })
