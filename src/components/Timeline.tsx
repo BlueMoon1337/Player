@@ -17,6 +17,7 @@ import { UNDO_KEY, showNote } from '../library/history'
 import { getSettings, useSettings } from '../settings'
 import { type MenuEntry, type MenuItem, promptDialog, showContextMenu } from './Ask'
 import { FadeOverlay } from './FadeOverlay'
+import { useFrames } from './frames'
 import { sectionColorItems } from './sectionColorMenu'
 import { LoopForeverIcon, LoopOnceIcon } from './LoopIcons'
 import { isMainPress } from './press'
@@ -209,49 +210,41 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
     return () => ro.disconnect()
   }, [song, peaks, version, editing, grid, sectionColors])
 
-  // Playhead + active section highlight run on rAF without re-rendering React. While playing the
-  // view follows the playhead; when stopped, it only moves to show a playhead that jumped out of view.
-  useEffect(() => {
-    let raf = 0
-    let lastIdx = -1
-    let lastPos = -1
-    let lastDraw = 0
-    const loop = (now: number) => {
-      // Power Saver: the playhead and scrolling update ten times a second instead of every frame.
-      if (getSettings().powerSaver && now - lastDraw < 100) {
-        raf = requestAnimationFrame(loop)
-        return
-      }
-      lastDraw = now
-      if (song && playhead.current) {
-        const pos = toHeard(song, engine.position)
-        const length = heardLengthOf(song)
-        playhead.current.style.left = `${(pos / length) * 100}%`
-        const sc = scroller.current
-        const width = wrap.current?.offsetWidth ?? 0
-        if (sc && width > sc.clientWidth + 1 && performance.now() > handScrollUntil.current) {
-          const x = (pos / length) * width
-          const inView = x >= sc.scrollLeft && x <= sc.scrollLeft + sc.clientWidth - 24
-          if (engine.isPlaying || (!inView && pos !== lastPos)) sc.scrollLeft = x - sc.clientWidth * PLAYHEAD_LEAD
-        }
-        lastPos = pos
-        // The section playing, among those heard (the labels are of those).
-        let idx = 0
-        heardSections(song).forEach((h, i) => {
-          if (h.start <= pos + 1e-6) idx = i
-        })
-        // Marked again when a label is drawn anew (its loop or a jump to it lights up): React sets its classes.
-        const all = labels.current?.children
-        if (all && (idx !== lastIdx || (all[idx] && !all[idx].classList.contains('current')))) {
-          for (let i = 0; i < all.length; i++) all[i].classList.toggle('current', i === idx)
-          lastIdx = idx
-        }
-      }
-      raf = requestAnimationFrame(loop)
+  // The playhead and the marking of the section playing move without React. While playing the view
+  // follows the playhead; when stopped, it only moves to show a playhead that jumped out of view.
+  const shown = useRef<{ line: HTMLElement; at: number; scroll: number; position: number; section: number } | null>(null)
+  useFrames(() => {
+    const line = playhead.current
+    if (!song || !line) return false
+    // Edit mode has a playhead of its own.
+    if (shown.current?.line !== line) shown.current = { line, at: NaN, scroll: NaN, position: -1, section: -1 }
+    const was = shown.current
+    const pos = toHeard(song, engine.position)
+    // In whole pixels, so that the line stays sharp, and in place while the view moves along under it.
+    const whole = (px: number) => Math.round(px * devicePixelRatio) / devicePixelRatio
+    const x = whole((pos / heardLength) * contentW)
+    if (x !== was.at) line.style.transform = `translateX(${(was.at = x)}px)`
+    const sc = scroller.current
+    if (sc && contentW > viewW + 1 && performance.now() > handScrollUntil.current) {
+      const left = Math.max(0, Math.min(contentW - viewW, x - whole(viewW * PLAYHEAD_LEAD)))
+      const outOfView = () => x < sc.scrollLeft || x > sc.scrollLeft + viewW - 24
+      if (engine.isPlaying ? left !== was.scroll : pos !== was.position && outOfView()) sc.scrollLeft = left
+      was.scroll = engine.isPlaying ? left : NaN
+    } else was.scroll = NaN
+    was.position = pos
+    // The section playing, among those heard (the labels are of those).
+    let section = 0
+    heard.forEach((h, i) => {
+      if (h.start <= pos + 1e-6) section = i
+    })
+    // Marked again when a label is drawn anew (its loop or a jump to it lights up): React sets its classes.
+    const all = labels.current?.children
+    if (all && (section !== was.section || (all[section] && !all[section].classList.contains('current')))) {
+      for (let i = 0; i < all.length; i++) all[i].classList.toggle('current', i === section)
+      was.section = section
     }
-    raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
-  }, [engine, song, version, editing])
+    return engine.isPlaying
+  })
 
   if (!song) return <div className="timeline empty">No song loaded</div>
 

@@ -9,6 +9,7 @@ import { type MenuEntry, confirmDialog, promptDialog, showContextMenu } from './
 import { busSettingsLocked } from './RoutingTabs'
 import { entryOf, getSettings, setSetting, useSettings, withoutEntry } from '../settings'
 import { Fader } from './Fader'
+import { useFrames } from './frames'
 import { LoopForeverIcon, LoopOnceIcon } from './LoopIcons'
 import { consoleMenu, targetLabel, targetTag, useConsoleState, x32Db } from './ConsoleFaders'
 import { desktop } from '../platform'
@@ -79,27 +80,40 @@ function clickMeter(engine: Engine, id: string): number {
   return Math.exp(-since * 14)
 }
 
+/** A meter's height is drawn in this many steps: a level that hasn't moved it a step isn't drawn again. */
+const METER_STEPS = 500
+/** Meters are drawn 60 times a second at the most, also on a screen that draws twice that. */
+const METER_MS = 12
+/** How much of a level is left after 1/60 s, when nothing louder has come. */
+const METER_FALL = 0.9
+
 function useMeters() {
   const els = useRef(new Map<HTMLDivElement, Meter>())
-  useEffect(() => {
-    let raf = 0
-    const levels = new WeakMap<HTMLDivElement, number>()
-    const loop = () => {
-      // Power Saver: no meters.
-      const off = getSettings().powerSaver
-      for (const [el, read] of els.current) {
-        const peak = off ? 0 : Math.min(1, read())
-        const prev = levels.get(el) ?? 0
-        const lvl = peak > prev ? peak : prev * 0.9
-        levels.set(el, lvl)
-        el.style.height = `${Math.sqrt(lvl) * 100}%`
-        el.classList.toggle('hot', lvl > 0.95)
-      }
-      raf = requestAnimationFrame(loop)
+  const levels = useRef(new WeakMap<HTMLDivElement, { level: number; shown: number }>())
+  const drawn = useRef({ at: 0, moving: false })
+  useFrames((now) => {
+    const since = now - drawn.current.at
+    if (since < METER_MS) return drawn.current.moving
+    const fall = METER_FALL ** ((since * 60) / 1000)
+    // Power Saver: no meters.
+    const off = getSettings().powerSaver
+    let moving = false
+    for (const [el, read] of els.current) {
+      let m = levels.current.get(el)
+      if (!m) levels.current.set(el, (m = { level: 0, shown: 0 }))
+      const peak = off ? 0 : Math.min(1, read())
+      m.level = peak > m.level * fall ? peak : m.level * fall
+      const height = Math.round(Math.sqrt(m.level) * METER_STEPS)
+      if (height) moving = true
+      if (height === m.shown) continue
+      m.shown = height
+      // Scaled rather than resized, which the graphics chip does by itself.
+      el.style.transform = `scaleY(${height / METER_STEPS})`
+      el.classList.toggle('hot', m.level > 0.95)
     }
-    raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
-  }, [])
+    drawn.current = { at: now, moving }
+    return moving
+  })
   return (read: Meter) => (el: HTMLDivElement | null) => {
     // Each render hands over a fresh callback; drop entries whose element is gone.
     for (const k of els.current.keys()) if (!k.isConnected) els.current.delete(k)
@@ -818,10 +832,10 @@ export function Mixer(p: Props) {
         <div className="master-fader">
           <div className="master-meters">
             <div className="master-meter">
-              <div className="fader-meter" ref={meter(() => engine.masterMeter()[0])} />
+              <div className="fader-meter" ref={meter(() => engine.masterMeter(0))} />
             </div>
             <div className="master-meter">
-              <div className="fader-meter" ref={meter(() => engine.masterMeter()[1])} />
+              <div className="fader-meter" ref={meter(() => engine.masterMeter(1))} />
             </div>
           </div>
           <Fader label="Master volume" value={state.masterVolume} onChange={(v) => engine.setMasterVolume(v)} />

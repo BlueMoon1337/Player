@@ -3,6 +3,7 @@ import type { Engine, EngineState } from '../audio/engine'
 import { playedLength, toHeard } from '../audio/arrangement'
 import { bpmAt, timeSigAt } from '../audio/grid'
 import { type Song, formatTime } from '../audio/types'
+import { useFrames } from './frames'
 
 interface Props {
   engine: Engine
@@ -37,22 +38,28 @@ function bigTime(sec: number) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}:${String(ms % 1000).padStart(3, '0')}`
 }
 
+/** Changes the text of a box between React's renders. */
+function setText(el: HTMLElement | null, text: string) {
+  const shown = el?.firstChild
+  if (shown && shown.nodeValue !== text) shown.nodeValue = text
+}
+
+/** The least time between two drawings of the running clock: 30 a second. */
+const CLOCK_MS = 30
+
 /** Time display: where the song is now (large), and its start / end points (small). */
 function TimeDisplay({ engine, song }: { engine: Engine; song: Song | null }) {
   const el = useRef<HTMLSpanElement>(null)
-  useEffect(() => {
-    let raf = 0
-    let last = ''
-    const loop = () => {
-      // As heard: cut sections (arrangement.ts) aren't counted.
-      const song = engine.currentSong
-      const text = bigTime(song ? toHeard(song, engine.position) : engine.position)
-      if (text !== last && el.current) el.current.textContent = last = text
-      raf = requestAnimationFrame(loop)
-    }
-    raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
-  }, [engine])
+  const drawn = useRef(0)
+  useFrames((now) => {
+    // Half the frames are plenty for running milliseconds, and new text is the dearest thing to draw.
+    if (engine.isPlaying && now - drawn.current < CLOCK_MS) return true
+    drawn.current = now
+    // As heard: cut sections (arrangement.ts) aren't counted.
+    const song = engine.currentSong
+    setText(el.current, bigTime(song ? toHeard(song, engine.position) : engine.position))
+    return engine.isPlaying
+  })
   return (
     <div className="t-tile t-time" aria-label="Song position">
       <span className="t-time-big" ref={el}>
@@ -67,31 +74,19 @@ function TimeDisplay({ engine, song }: { engine: Engine; song: Song | null }) {
 function TempoNow({ engine, song }: { engine: Engine; song: Song }) {
   const bpm = useRef<HTMLSpanElement>(null)
   const sig = useRef<HTMLSpanElement>(null)
-  useEffect(() => {
-    let raf = 0
-    let last = ''
-    const loop = () => {
-      const t = engine.position
-      const b = Math.round(bpmAt(song, t) * 10) / 10
-      const ts = timeSigAt(song, t)
-      const text = `${b} ${ts.join('/')}`
-      if (text !== last && bpm.current && sig.current) {
-        last = text
-        bpm.current.textContent = String(b)
-        sig.current.textContent = ts.join('/')
-      }
-      raf = requestAnimationFrame(loop)
-    }
-    raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
-  }, [engine, song])
+  useFrames(() => {
+    const t = engine.position
+    setText(bpm.current, String(Math.round(bpmAt(song, t) * 10) / 10))
+    setText(sig.current, timeSigAt(song, t).join('/'))
+    return engine.isPlaying
+  })
   return (
     <>
       <span className="t-tempo-bpm" ref={bpm}>
         {Math.round(song.bpm * 10) / 10}
       </span>
       <span className="t-tempo-sig" ref={sig}>
-        {song.timeSig[0]}/{song.timeSig[1]}
+        {song.timeSig.join('/')}
       </span>
     </>
   )

@@ -1,7 +1,8 @@
 ;; The inner loop of the rate conversion (resample.ts), eight samples at a time. Its compiled form
 ;; is in resampleKernel.ts; after a change here, compile it again:
 ;;
-;;   npx -p wabt wat2wasm src/audio/resample.wat -o - | base64 -w0
+;;   npx -p wabt wat2wasm src/audio/resample.wat -o /tmp/resample.wasm
+;;   base64 < /tmp/resample.wasm | tr -d '\n'
 ;;
 ;; For each output sample: the input samples around it times the filter for its phase, summed.
 (module

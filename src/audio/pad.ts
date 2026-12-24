@@ -1,5 +1,6 @@
 import { pickPadFile } from '../import/pads'
 import { type AudioInput, decodeAudio } from './decoder'
+import { peakOf } from './level'
 import { KEYS } from './types'
 
 /** The pad sounds to choose from: how bright, how much it moves, and which partials. */
@@ -72,12 +73,7 @@ export class PadPlayer {
 
   /** Peak level of the pad's output, for its meter. */
   meter(): number {
-    if (!this.on && !this.voice) return 0
-    const data = new Float32Array(this.analyser.fftSize)
-    this.analyser.getFloatTimeDomainData(data)
-    let peak = 0
-    for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]))
-    return peak
+    return this.on || this.voice ? peakOf(this.analyser) : 0
   }
 
   /** Crossfades to another sound (built in or imported) if the pad is playing. */

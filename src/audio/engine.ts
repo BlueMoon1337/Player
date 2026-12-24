@@ -2,6 +2,7 @@ import { BUSES, type BusId, autoPanOutput, busOutput, entryOf, trackBus } from '
 import { cuts, fadeOut, fullEnd, nextCut, pastCut, toHeard } from './arrangement'
 import { freeMemory, isFoldedStereo } from './decoder'
 import { barBefore, nextBar } from './grid'
+import { peakOf } from './level'
 import { type ClickSoundName, renderClick } from './synth'
 import { type Bus, type ChannelSettings, CLICK_CHANNELS, type Song, busTopChannel, isReferenceName, parseBus, sectionEnd } from './types'
 
@@ -182,14 +183,6 @@ export function faderToDb(p: number): string {
   return (db > 0 ? '+' : '') + db.toFixed(1)
 }
 
-function peakOf(a: AnalyserNode): number {
-  const data = new Float32Array(a.fftSize)
-  a.getFloatTimeDomainData(data)
-  let peak = 0
-  for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]))
-  return peak
-}
-
 /**
  * Every fader's level and mute, for every song: read from storage once and kept here. It grows
  * with each song played, so a fader being dragged doesn't read and write all of it on every
@@ -273,7 +266,7 @@ export class Engine {
   private listeners = new Set<() => void>()
   private endedListeners = new Set<(faded: boolean) => void>()
   private state: EngineState
-  private tickTimer: number
+  private tickTimer: number | undefined
   private midi: MIDIOutput[] = []
   private midiStarted = false
   private midiOut = false
@@ -308,7 +301,6 @@ export class Engine {
     }
     this.routePad()
     this.state = this.buildState()
-    this.tickTimer = window.setInterval(() => this.tick(), 30)
     this.ctx.addEventListener('sinkchange', () => {
       this.configureOutputs()
       this.emit()
@@ -892,10 +884,9 @@ export class Engine {
     return peak
   }
 
-  /** Left and right of Main 1/2, after the master fader and limiter. */
-  masterMeter(): [number, number] {
-    if (!this.masterMeters || !this.playing) return [0, 0]
-    return [peakOf(this.masterMeters[0]), peakOf(this.masterMeters[1])]
+  /** The level of Main 1/2's left (0) or right (1), after the master fader and limiter. */
+  masterMeter(side: 0 | 1): number {
+    return this.masterMeters && this.playing ? peakOf(this.masterMeters[side]) : 0
   }
 
   // -------------------------------------------------------------------- song
@@ -1792,6 +1783,11 @@ export class Engine {
   }
 
   private emit() {
+    // The song is watched (for its end, its cuts, a loop...) only while it plays.
+    if (!this.playing) {
+      window.clearInterval(this.tickTimer)
+      this.tickTimer = undefined
+    } else this.tickTimer ??= window.setInterval(() => this.tick(), 30)
     this.state = this.buildState()
     this.listeners.forEach((fn) => fn())
   }
