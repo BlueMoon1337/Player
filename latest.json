@@ -1,11 +1,11 @@
 {
-  "version": "1.4.33",
-  "notes": "- A meter, clock or playhead that failed to draw is tried again\n- A stem with a damaged header or invalid samples no longer hangs its song or shrinks its waveform\n- A song whose title starts with an emoji no longer keeps the library from opening",
-  "date": "2026-12-24T19:23:35.407Z",
+  "version": "1.4.34",
+  "notes": "- Console faders show what the console really has: a lost mute or move is sent again, or says TRY AGAIN",
+  "date": "2026-12-25T03:49:09.464Z",
   "interface": {
-    "file": "Player-1.4.33-update.zip",
-    "sha512": "5be6fa243dcd84f37777a14b89e99ff764a57f96921e725848dc87f07b4f88f9439b264b3af3947831f368fa194211b81c9d06e633aee9c35016dcd1e1d38b88",
+    "file": "Player-1.4.34-update.zip",
+    "sha512": "b1ecfb38d47b6f382b392298b6d6acef1d663eddbfa342c6a9d828b639294b980df38a3790a5f4248ee7497bc2c74b76397ca4f1d7551f04014cd2e9debac4a8",
     "electron": "44.7.0",
-    "signature": "X4PzaMVlMwDmyvYnEFP2cYn0uV1mPytg8BiXoLNG1OiUDbuIVfuWENJprI/EpL3ueLzfZ8P6E3XP5B/kDkz4Dw=="
+    "signature": "mWr2Ib9kJaRPN6EO4ndM7hhv1QjjshtAVTSMXf19A1KxZLEKI6i6kmM7yiBHgSap2JPVZP6QfbNSzac6pDNLBw=="
   }
 }
