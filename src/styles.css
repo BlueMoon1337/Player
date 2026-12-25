@@ -1061,12 +1061,37 @@ button.small {
 .strip.console.waiting .strip-name {
   opacity: 0.45;
 }
+/* A mute or a move the console is slow to confirm: the name, or the fader's cap, pulses. (Not at once: on a
+   slow network, the end of every drag takes one more answer.) */
+.strip.console.muting .strip-name,
+.strip.console.moving .fader-cap {
+  animation: console-asking 0.25s ease-in-out 0.1s infinite alternate;
+}
+@keyframes console-asking {
+  to {
+    opacity: 0.3;
+  }
+}
 .console-tag {
   align-self: center;
   color: #f5a524;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
+}
+/* One that didn't get through: TRY AGAIN, in place of the strip's number for a mute, of X32 for a move. */
+.strip.console.mute-failed .strip-bus,
+.console-tag.failed {
+  background: #ff6b6b;
+  color: #2b0606;
+}
+.console-tag.failed {
+  padding: 0 3px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 13px;
+  letter-spacing: normal;
 }
 .console-slots {
   display: grid;

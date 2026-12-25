@@ -218,15 +218,26 @@ export interface KnownConsole {
   targets: ConsoleTarget[]
 }
 
+/** A change made to a console fader's strip here that the console is taking long to say it has. */
+export interface ConsoleChange<T> {
+  to: T
+  /** It has taken about a second: it's no longer being sent, or (a fader still being dragged) not getting there. */
+  failed: boolean
+}
+
 /** One console fader: a strip on the console, as the console has it now. */
 export interface ConsoleFader {
   target: ConsoleTarget
   /** The strip's scribble-strip name on the console; '' until known, or if it has none. */
   label: string
-  /** Muted on the console; null while it isn't known. */
+  /** Muted on the console, as it last said; null while it isn't known. */
   muted: boolean | null
-  /** Its fader on the console, 0–1 as the X32 has it (0.75 is 0 dB); null while it isn't known. */
+  /** Its fader on the console, as it last said: 0–1 as the X32 has it (0.75 is 0 dB); null while it isn't known. */
   level: number | null
+  /** A mute (or unmute) pressed here that the console hasn't confirmed; null when there's none, or it's only just been sent. */
+  newMuted: ConsoleChange<boolean> | null
+  /** The same for its fader, moved here. */
+  newLevel: ConsoleChange<number> | null
 }
 
 export interface ConsoleState {

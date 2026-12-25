@@ -243,25 +243,37 @@ function ConsoleFaderStrip({ s, index }: { s: ConsoleState; index: number }) {
     return () => clearTimeout(t)
   }, [held])
   const name = strip.label || targetLabel(strip.target)
-  const waiting = strip.level === null
-  const level = held?.v ?? strip.level ?? 0
+  const waiting = strip.level === null || strip.muted === null
+  const { newMuted, newLevel } = strip
+  // The strip shows what the console says it has. Only a fader moved here is where it was moved to
+  // until then; if that fails, it goes back.
+  const level = held?.v ?? (newLevel && !newLevel.failed ? newLevel.to : strip.level) ?? 0
   const muted = !!strip.muted
+  const muting = newMuted && !newMuted.failed
+  const moving = newLevel && (held || !newLevel.failed)
   return (
     <Strip
       id={`console-${index}`}
       name={name}
-      className={`console ${waiting ? 'waiting' : ''}`}
+      className={`console ${waiting ? 'waiting' : ''} ${muting ? 'muting' : ''} ${newMuted?.failed ? 'mute-failed' : ''} ${moving ? 'moving' : ''}`}
       volume={level}
       mute={muted}
-      route={targetTag(strip.target)}
-      top={<span className="console-tag" aria-hidden="true">X32</span>}
+      route={newMuted?.failed ? 'TRY AGAIN' : targetTag(strip.target)}
+      top={
+        // Not by the name: tapping that would mute it.
+        newLevel?.failed ? <span className="console-tag failed">TRY AGAIN</span> : <span className="console-tag" aria-hidden="true">X32</span>
+      }
       title={
         waiting
           ? `Asking ${f.console} about ${name}…`
-          : `${name} on ${f.console}: ${x32Db(level)} dB${muted ? ', muted' : ''}`
+          : newMuted?.failed
+            ? `${f.console} hasn’t confirmed that ${name} is ${newMuted.to ? 'muted' : 'unmuted'}. Tap the name to try again.`
+            : newLevel?.failed
+              ? `${f.console} hasn’t confirmed ${name} at ${x32Db(newLevel.to)} dB; it last had it at ${x32Db(strip.level!)} dB. Move the fader to try again.`
+              : `${name} on ${f.console}: ${x32Db(level)} dB${muted ? ', muted' : ''}`
       }
       onVolume={(v) => {
-        if (waiting) return
+        if (strip.level === null) return
         setHeld({ v, until: Date.now() + CONSOLE_HOLD_MS })
         void desktop!.console.setLevel(index, v).catch(() => setHeld(null))
       }}

@@ -16,8 +16,6 @@ import os from 'node:os'
 import { type ConsoleState, type ConsoleStrip, type ConsoleTarget, type KnownConsole, MAX_CONSOLE_FADERS } from '../src/platform/types'
 
 const PORT = 10023
-/** While a fader is moved here, what the console sends back about it is ignored this long (it's our own move, late). */
-const HOLD_MS = 400
 /** How often consoles are looked for, and the linked one asked how it is. */
 const TICK_MS = 2000
 /** A console that hasn't answered for this long has gone. */
@@ -26,6 +24,16 @@ const GONE_MS = 7000
 const SWEEP_MS = 30_000
 /** How long a search started from the Console Faders picker lasts (it's renewed while the picker is open). */
 const SEARCH_MS = 60_000
+/** A mute or a fader move is sent again this often until the console says it has it, and for this long: then it has failed. */
+const AGAIN_MS = 150
+const TRY_MS = 1000
+/**
+ * How long one that failed shows as failed. No shorter than it takes to find that the console has
+ * gone, so its strip doesn't go back to looking fine in between.
+ */
+const FAILED_MS = GONE_MS + TICK_MS
+/** The X32 puts a fader on one of 1024 steps, up or down from where it was sent: that near, it's there. */
+const NEAR = 1.5 / 1023
 
 // ------------------------------------------------------------------------------- OSC
 
@@ -127,13 +135,27 @@ export function cleanTargets(list: unknown): ConsoleTarget[] {
   return out.slice(0, MAX_CONSOLE_FADERS)
 }
 
-/** What's known of one fader's strip on the console. */
+/** What's known of one fader's strip on the console: what it last said, never what was only asked of it (see Change). */
 interface StripNow {
   label: string
   muted: boolean | null
   level: number | null
-  /** Until when the console's reports of its fader are ignored (it's being moved here). */
-  heldUntil: number
+}
+
+/** A mute or a fader move made here that the console hasn't said it has. */
+interface Change {
+  arg: Exclude<OscArg, { type: 's' }>
+  /** When it was made: it's sent again for TRY_MS from then. */
+  made: number
+  /** It took the place of one that the console hadn't said it had either: an answer may still be about that one. */
+  replaced: boolean
+  /** Since when the console hasn't followed: a fader being dragged is changed all the time. */
+  since: number
+  /** It's taking longer than it should; the window is told. */
+  slow: boolean
+  /** It has taken so long that it doesn't look like it will. */
+  failed: boolean
+  timer: NodeJS.Timeout
 }
 
 // -------------------------------------------------------------------------- network
@@ -184,6 +206,8 @@ export class ConsoleLink {
   private newConsole: ConsoleState['newConsole'] = null
   /** The faders' strips as the console has them, by strip ("channel:4"). */
   private stripState = new Map<string, StripNow>()
+  /** What was changed on them here, by address ("/ch/04/mix/on"), until the console says it has it. */
+  private changes = new Map<string, Change>()
   private blocked = false
   /** The network questions of the current tick, and how many failed: blocked if all of them do. */
   private round = { sent: 0, failed: 0, done: 0 }
@@ -230,6 +254,7 @@ export class ConsoleLink {
   stop() {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    this.dropChanges()
     this.save()
     this.stopped = true
     this.socket?.close()
@@ -248,11 +273,15 @@ export class ConsoleLink {
             online,
             strips: b.targets.map((target) => {
               const now = this.stripState.get(keyOf(target))
+              const mute = this.changes.get(onAddress(target))
+              const move = this.changes.get(faderAddress(target))
               return {
                 target: { ...target },
                 label: now?.label ?? '',
                 muted: online ? (now?.muted ?? null) : null,
                 level: online ? (now?.level ?? null) : null,
+                newMuted: mute?.slow ? { to: mute.arg.value === 0, failed: mute.failed } : null,
+                newLevel: move?.slow ? { to: move.arg.value, failed: move.failed } : null,
               }
             }),
           }
@@ -304,48 +333,108 @@ export class ConsoleLink {
     this.emit()
   }
 
-  /** Fader `index`'s strip, and where its console is now; throws when it can't be reached. */
-  private reach(index: number) {
+  /** Fader `index`'s strip; throws when its console can't be reached. */
+  private reach(index: number): ConsoleTarget {
     const b = this.fadersConsole()
-    const at = b && this.online.get(b.name)
     const target = b?.targets[index]
-    if (!b || !at) throw new Error('The console isn’t on the network')
+    if (!b || !this.online.has(b.name)) throw new Error('The console isn’t on the network')
     if (!target) throw new Error('There’s no such console fader')
-    return { target, address: at.address, now: this.stripNow(target) }
+    return target
   }
 
   private stripNow(target: ConsoleTarget): StripNow {
     let now = this.stripState.get(keyOf(target))
-    if (!now) this.stripState.set(keyOf(target), (now = { label: '', muted: null, level: null, heldUntil: 0 }))
+    if (!now) this.stripState.set(keyOf(target), (now = { label: '', muted: null, level: null }))
     return now
   }
 
   async setMuted(index: number, muted: boolean) {
-    const { target, address, now } = this.reach(index)
-    this.send(encode(onAddress(target), [{ type: 'i', value: muted ? 0 : 1 }]), address)
-    now.muted = muted
-    this.emit()
-    // Read it back, which also corrects the strip if the console didn't take it.
-    setTimeout(() => this.send(encode(onAddress(target)), address), 150)
+    this.change(onAddress(this.reach(index)), { type: 'i', value: muted ? 0 : 1 })
   }
 
   async setLevel(index: number, level: number) {
-    const { target, address, now } = this.reach(index)
-    const v = Math.max(0, Math.min(1, level))
-    this.send(encode(faderAddress(target), [{ type: 'f', value: v }]), address)
-    now.level = v
-    now.heldUntil = Date.now() + HOLD_MS
-    this.emit()
-    // Once it's let go, read it back (the console may have rounded it, or not taken it).
-    clearTimeout(this.readBack.get(keyOf(target)))
-    this.readBack.set(
-      keyOf(target),
-      setTimeout(() => this.send(encode(faderAddress(target)), address), HOLD_MS + 50),
-    )
+    this.change(faderAddress(this.reach(index)), { type: 'f', value: Math.max(0, Math.min(1, level)) })
   }
 
-  /** Each fader's read-back after it was moved here, by strip. */
-  private readBack = new Map<string, NodeJS.Timeout>()
+  /**
+   * Changes something on the faders' console. What's sent can get lost, and the console may have
+   * just gone, so it's sent again until the console says it has it (see heard()), and the strip
+   * keeps showing what the console has until then.
+   */
+  private change(address: string, arg: Change['arg']) {
+    const now = Date.now()
+    const last = this.changes.get(address)
+    if (last && now - last.made < TRY_MS) {
+      // Pressed again, or the fader dragged on, while the last one is still being sent: this one goes in its place.
+      Object.assign(last, { arg, made: now, replaced: true })
+    } else {
+      this.dropChange(address)
+      this.changes.set(address, { arg, made: now, replaced: false, since: now, slow: false, failed: false, timer: this.sendLater(address) })
+    }
+    this.sendChange(address, arg)
+    this.emit()
+  }
+
+  /** Sends a change, and asks the console what it has now. */
+  private sendChange(address: string, arg: Change['arg']) {
+    const at = this.current && this.online.get(this.current.name)
+    if (!at) return
+    this.send(encode(address, [arg]), at.address, true)
+    this.send(encode(address), at.address, true)
+  }
+
+  private sendLater(address: string) {
+    return setTimeout(() => this.sendAgain(address), AGAIN_MS)
+  }
+
+  /** The console hasn't followed a change for a while: it's sent again, or given up on. */
+  private sendAgain(address: string) {
+    const c = this.changes.get(address)
+    if (!c) return
+    const now = Date.now()
+    c.slow = true
+    if (now - c.made < TRY_MS) {
+      if (now - c.since >= TRY_MS) c.failed = true
+      c.timer = this.sendLater(address)
+      this.sendChange(address, c.arg)
+    } else {
+      // Given up on: a change made when no one expects it any more (the computer slept meanwhile,
+      // say) would be worse.
+      c.failed = true
+      c.timer = setTimeout(() => {
+        this.dropChange(address)
+        this.emit()
+      }, FAILED_MS)
+    }
+    this.emit()
+  }
+
+  /** The console said what it has at an address (`news`: not what it had before). Is that what was changed there? */
+  private heard(address: string, value: number, news: boolean) {
+    const c = this.changes.get(address)
+    if (!c) return
+    const now = Date.now()
+    const justMade = now - c.made < AGAIN_MS
+    const has = Math.abs(value - c.arg.value) <= NEAR
+    if (has && !(c.replaced && justMade)) return this.dropChange(address)
+    if (!justMade || !(has || news)) return
+    // It follows the hand that's dragging the fader, a little behind. (Once that has let go, it's
+    // only a late answer from partway.)
+    c.since = now
+    c.slow = c.failed = false
+    clearTimeout(c.timer)
+    c.timer = this.sendLater(address)
+  }
+
+  /** A change the console has, or that doesn't matter any more: it isn't sent again. */
+  private dropChange(address: string) {
+    clearTimeout(this.changes.get(address)?.timer)
+    this.changes.delete(address)
+  }
+
+  private dropChanges() {
+    for (const address of this.changes.keys()) this.dropChange(address)
+  }
 
   /** Asks an online console for the names of everything a console fader can link to. */
   strips(name: string): Promise<ConsoleStrip[]> {
@@ -389,6 +478,7 @@ export class ConsoleLink {
     const changed = next?.name !== this.current?.name || !sameTargets(next?.targets ?? [], this.current?.targets ?? [])
     this.current = next?.targets.length ? { name: next.name, targets: next.targets.map((t) => ({ ...t })) } : null
     if (changed) {
+      this.dropChanges()
       this.stripState.clear()
       this.pollFaders(true)
     }
@@ -410,7 +500,10 @@ export class ConsoleLink {
     if (changed) {
       this.choose()
       // Gone: what it said of its strips is out of date (the names stay).
-      if (!this.fadersOnline()) for (const now of this.stripState.values()) Object.assign(now, { muted: null, level: null })
+      if (!this.fadersOnline()) {
+        this.dropChanges()
+        for (const now of this.stripState.values()) Object.assign(now, { muted: null, level: null })
+      }
     }
 
     // Nothing to look for: no faders, and no one setting them up. Stay quiet on the network.
@@ -461,8 +554,7 @@ export class ConsoleLink {
     for (const t of b.targets) {
       this.send(encode(onAddress(t)), at.address)
       this.send(encode(nameAddress(t)), at.address)
-      // Not while it's being moved here: the answer would pull it back.
-      if (Date.now() >= this.stripNow(t).heldUntil) this.send(encode(faderAddress(t)), at.address)
+      this.send(encode(faderAddress(t)), at.address)
     }
   }
 
@@ -507,18 +599,16 @@ export class ConsoleLink {
     const value = m.args[0]
     for (const t of b.targets) {
       const now = this.stripNow(t)
+      const { muted, level } = now
       if (m.address === onAddress(t) && typeof value === 'number') {
-        const muted = value === 0
-        if (muted === now.muted) return
-        now.muted = muted
+        now.muted = value === 0
+        this.heard(m.address, value, now.muted !== muted)
       } else if (m.address === nameAddress(t) && typeof value === 'string') {
-        if (value === now.label) return
         now.label = value
       } else if (m.address === faderAddress(t) && typeof value === 'number' && Number.isFinite(value)) {
         // Rounded: a float32 from the console (0.6000000238…), and the X32 has 1024 steps anyway.
-        const level = Math.round(Math.max(0, Math.min(1, value)) * 10000) / 10000
-        if (Date.now() < now.heldUntil || level === now.level) return
-        now.level = level
+        now.level = Math.round(Math.max(0, Math.min(1, value)) * 10000) / 10000
+        this.heard(m.address, value, now.level !== level)
       } else {
         continue
       }

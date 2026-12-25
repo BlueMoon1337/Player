@@ -12,6 +12,7 @@
     "dev": "node scripts/dev.mjs",
     "dev:web": "vite",
     "typecheck": "tsc --noEmit && tsc --noEmit -p electron",
+    "test": "node scripts/test.mjs",
     "build": "npm run typecheck && vite build && node scripts/build-electron.mjs",
     "build:web": "tsc --noEmit && vite build",
     "dist": "npm run build && electron-builder --publish never",
