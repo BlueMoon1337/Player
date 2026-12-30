@@ -24,6 +24,9 @@ const GONE_MS = 7000
 const SWEEP_MS = 30_000
 /** How long a search started from the Console Faders picker lasts (it's renewed while the picker is open). */
 const SEARCH_MS = 60_000
+/** The names of a console's strips are asked for again this often, and waited for this long. */
+const NAMES_AGAIN_MS = 300
+const NAMES_MS = 900
 /** A mute or a fader move is sent again this often until the console says it has it, and for this long: then it has failed. */
 const AGAIN_MS = 150
 const TRY_MS = 1000
@@ -214,8 +217,8 @@ export class ConsoleLink {
   /** Until when a search asked for by the user runs (see search()). */
   private searchUntil = 0
   private lastSent = ''
-  /** Gathers replies while the picker asks a console for its strip names. */
-  private collector: ((address: string, m: { address: string; args: (number | string)[] }) => void) | null = null
+  /** Gather the replies while a console is asked for its strips' names. */
+  private collectors = new Set<(from: string, address: string, value: unknown) => void>()
 
   constructor(
     private readonly file: string,
@@ -311,7 +314,7 @@ export class ConsoleLink {
     let c = this.consoles.find((x) => x.name === name)
     if (!c) {
       const seen = this.online.get(name) ?? (this.newConsole?.name === name ? this.newConsole : null)
-      if (!seen) throw new Error(`Console “${name}” isn't on the network`)
+      if (!seen) throw new Error(`Console “${name}” isn’t on the network`)
       c = { name, model: seen.model, address: seen.address, lastSeen: Date.now(), targets: [] }
       this.consoles.push(c)
     }
@@ -438,18 +441,30 @@ export class ConsoleLink {
 
   /** Asks an online console for the names of everything a console fader can link to. */
   strips(name: string): Promise<ConsoleStrip[]> {
+    const away = new Error(`Console “${name}” isn’t on the network`)
     const at = this.online.get(name)
-    if (!at) return Promise.reject(new Error(`Console “${name}” isn’t on the network`))
+    if (!at) return Promise.reject(away)
+    const missing = new Set(ALL_TARGETS.map(nameAddress))
     const names = new Map<string, string>()
-    this.collector = (from, m) => {
-      if (from === at.address && typeof m.args[0] === 'string') names.set(m.address, m.args[0])
-    }
-    for (const t of ALL_TARGETS) this.send(encode(nameAddress(t)), at.address)
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        this.collector = null
-        resolve(ALL_TARGETS.map((target) => ({ target, label: names.get(nameAddress(target)) ?? '' })))
-      }, 900)
+    return new Promise((resolve, reject) => {
+      const ask = () => missing.forEach((address) => this.send(encode(address), at.address, true))
+      const done = () => {
+        clearInterval(again)
+        clearTimeout(late)
+        this.collectors.delete(collect)
+        // (It names every strip, those without a name too: not one answer means that it's gone.)
+        if (!names.size) reject(away)
+        else resolve(ALL_TARGETS.map((target) => ({ target, label: names.get(nameAddress(target)) ?? '' })))
+      }
+      const collect = (from: string, address: string, value: unknown) => {
+        if (from !== at.address || typeof value !== 'string' || !missing.delete(address)) return
+        names.set(address, value)
+        if (!missing.size) done()
+      }
+      const again = setInterval(ask, NAMES_AGAIN_MS)
+      const late = setTimeout(done, NAMES_MS)
+      this.collectors.add(collect)
+      ask()
     })
   }
 
@@ -590,7 +605,7 @@ export class ConsoleLink {
       return
     }
 
-    this.collector?.(from, m)
+    for (const collect of this.collectors) collect(from, m.address, m.args[0])
 
     // The faders' strips: replies to our questions, or pushed when they change on the console.
     const b = this.fadersConsole()
@@ -638,10 +653,10 @@ export class ConsoleLink {
     })
   }
 
-  /** Tells the window, when anything it shows has changed. */
+  /** Tells the window, when anything it shows has changed (when each was last seen shows only once it has gone). */
   private emit() {
     const s = this.state()
-    const json = JSON.stringify(s)
+    const json = JSON.stringify(s, (key, value) => (key === 'lastSeen' ? undefined : value))
     if (json === this.lastSent) return
     this.lastSent = json
     this.onChange(s)

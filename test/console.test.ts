@@ -8,8 +8,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, mock, test } from 'node:test'
-import { ConsoleLink, decode, encode } from '../electron/console'
-import type { ConsoleTarget } from '../src/platform/types'
+import { ALL_TARGETS, ConsoleLink, decode, encode, nameAddress } from '../electron/console'
+import type { ConsoleStrip, ConsoleTarget } from '../src/platform/types'
 
 const NAME = 'X32-TEST'
 const ADDRESS = '192.0.2.10'
@@ -32,6 +32,9 @@ const desk = {
   silent: false,
   /** It answers, but keeps everything as it is. */
   stubborn: false,
+  /** Of the questions about names, every so many get lost (0: none), and how many were asked. */
+  losingNames: 0,
+  names: 0,
 }
 
 /** Where the X32 puts a fader: it has 1024 steps. Down to the next one here, the farthest it could be. */
@@ -55,6 +58,7 @@ class FakeSocket extends EventEmitter {
       return
     }
     if (desk.gone) return
+    if (m.address.endsWith('/name') && ++desk.names % desk.losingNames === 0) return
     const value = m.address === '/xinfo' ? null : desk.has[m.address]
     if (value === undefined || desk.silent) return
     const reply =
@@ -67,6 +71,8 @@ class FakeSocket extends EventEmitter {
 
 let dir = ''
 let link: ConsoleLink
+/** How often the window was told that something changed. */
+let told = 0
 
 const strip = (i = 0) => link.state().faders!.strips[i]
 
@@ -97,7 +103,7 @@ beforeEach(() => {
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_800_000_000_000 })
   mock.method(dgram, 'createSocket', () => new FakeSocket())
   mock.method(os, 'networkInterfaces', () => ({}))
-  Object.assign(desk, { sent: [], lag: 5, gone: false, losing: 0, silent: false, stubborn: false })
+  Object.assign(desk, { sent: [], lag: 5, gone: false, losing: 0, silent: false, stubborn: false, losingNames: 0, names: 0 })
   desk.has = {}
   for (const [t, name] of [[BAND, 'Band'], [VOICES, 'Voices']] as const) {
     Object.assign(desk.has, { [`/dca/${t.number}/on`]: 1, [`/dca/${t.number}/fader`]: step(0.75), [`/dca/${t.number}/config/name`]: name })
@@ -106,7 +112,7 @@ beforeEach(() => {
   const file = path.join(dir, 'consoles.json')
   const console = { name: NAME, model: 'X32C', address: ADDRESS, lastSeen: 1, targets: [BAND, VOICES] }
   fs.writeFileSync(file, JSON.stringify({ version: 1, consoles: [console] }))
-  link = new ConsoleLink(file, () => {})
+  link = new ConsoleLink(file, () => told++)
   link.start()
   wait(50)
   assert.deepEqual([strip().label, strip().muted], ['Band', false])
@@ -452,4 +458,81 @@ test('a console that has gone takes the press with it', async () => {
   wait(10_000)
   assert.equal(link.state().faders!.online, true)
   assert.deepEqual([strip().muted, strip().newMuted, desk.sent.length], [false, null, sent])
+})
+
+test('the window isn’t told anything while nothing changes', async () => {
+  told = 0
+  wait(20_000)
+  assert.equal(told, 0)
+  // When it was last seen is right once it has gone, though.
+  const seen = Date.now()
+  desk.gone = true
+  wait(10_000)
+  assert.equal(told, 1)
+  assert.deepEqual(link.state().online, [])
+  assert.ok(seen - link.state().consoles[0].lastSeen <= 2000)
+})
+
+/** Asks for all the names of the console, and how long that takes. */
+function askNames() {
+  const asked = Date.now()
+  const got = { names: null as string[] | null, ms: 0 }
+  void link.strips(NAME).then((strips: ConsoleStrip[]) => Object.assign(got, { names: strips.map((s) => s.label), ms: Date.now() - asked }))
+  return got
+}
+async function waitForNames(ms: number) {
+  for (let i = 0; i < ms; i += 10) {
+    wait(10)
+    await new Promise((done) => setImmediate(done))
+  }
+}
+const ALL_NAMES = ALL_TARGETS.map((t) => `${t.kind} ${t.number}`)
+const nameAll = () => ALL_TARGETS.forEach((t, i) => (desk.has[nameAddress(t)] = ALL_NAMES[i]))
+
+test('the names of its strips: there as soon as they have all come', async () => {
+  nameAll()
+  const got = askNames()
+  await waitForNames(20)
+  assert.deepEqual(got.names, ALL_NAMES)
+  // Once for each, and no more.
+  const asked = desk.names
+  await waitForNames(1500)
+  assert.ok(desk.names - asked <= 2, `asked ${desk.names - asked} more times`)
+})
+
+test('asked for twice at once, both get all of them', async () => {
+  nameAll()
+  desk.lag = 200
+  const first = askNames()
+  await waitForNames(100)
+  const second = askNames()
+  await waitForNames(300)
+  assert.deepEqual([first.names, second.names], [ALL_NAMES, ALL_NAMES])
+})
+
+test('names that get lost on the way are asked for again', async () => {
+  nameAll()
+  desk.losingNames = 7
+  const got = askNames()
+  await waitForNames(900)
+  assert.deepEqual(got.names, ALL_NAMES)
+  assert.ok(got.ms > 300 && got.ms < 700, `took ${got.ms} ms`)
+})
+
+test('names that never come aren’t waited for forever', async () => {
+  nameAll()
+  delete desk.has[nameAddress(ALL_TARGETS[3])]
+  const got = askNames()
+  await waitForNames(880)
+  assert.equal(got.names, null)
+  await waitForNames(30)
+  assert.deepEqual(got.names, ALL_NAMES.map((n, i) => (i === 3 ? '' : n)))
+  // None at all: the console has just gone.
+  desk.gone = true
+  const nothing = link.strips(NAME).then(
+    () => 'names',
+    (e: Error) => e.message,
+  )
+  await waitForNames(910)
+  assert.match(await nothing, /isn’t on the network/)
 })

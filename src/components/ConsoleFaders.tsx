@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { desktop } from '../platform'
 import { type ConsoleState, type ConsoleStrip, type ConsoleTarget, MAX_CONSOLE_FADERS } from '../platform/types'
-import { type MenuEntry, confirmDialog, isAsking } from './Ask'
+import { type MenuEntry, alertDialog, confirmDialog, isAsking } from './Ask'
 
 /*
  * The console faders, right of the Master: up to three channels, buses or DCA groups on a
@@ -85,7 +85,12 @@ export function consoleMenu(s: ConsoleState | null): MenuEntry[] {
       hint: offline ? 'not on the network' : undefined,
       onClick: async () => {
         const picked = await pickConsoleStrips(name, f?.strips.map((x) => x.target) ?? [])
-        if (picked) await desktop!.console.link(picked.name, picked.targets)
+        if (!picked) return
+        try {
+          await desktop!.console.link(picked.name, picked.targets)
+        } catch (e) {
+          void alertDialog({ title: 'Couldn’t Link the Console', message: (e as Error).message })
+        }
       },
     },
   ]
@@ -251,10 +256,23 @@ function PickerBox({ p }: { p: Pending }) {
     if (!name) return
     setFound(name) // stay with this console, even if another one answers too
     setError('')
-    setStrips(null)
-    desktop!.console.strips(name).then(setStrips, () =>
-      setError(`Couldn’t reach “${name}”. Check it’s on and on the same network, then try again.`),
-    )
+    let closed = false
+    const ask = async () => {
+      while (!closed) {
+        try {
+          const all = await desktop!.console.strips(name)
+          setStrips(all)
+          return setError('')
+        } catch {
+          setError(`Couldn’t reach “${name}”. Check it’s on and on the same network. Player keeps trying while this is open.`)
+          await new Promise((done) => setTimeout(done, 2000))
+        }
+      }
+    }
+    void ask()
+    return () => {
+      closed = true
+    }
   }, [name])
 
   useEffect(() => {
