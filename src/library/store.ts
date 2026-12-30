@@ -10,7 +10,7 @@ import { demoSongs } from '../audio/synth'
 import { wholeNames } from '../audio/trackNames'
 import { type Section, type Song, uid } from '../audio/types'
 import { desktop } from '../platform'
-import { songFromRecord } from '../platform/library'
+import { recordFromSong, songFromRecord } from '../platform/library'
 import type { LibraryState, SetlistRecord, SongEnd, SongEndSetting } from '../platform/types'
 import { UNDO_KEY, record, showNote } from './history'
 import { Saver } from './saver'
@@ -71,8 +71,22 @@ export function onReadError(fn: (message: string) => void) {
   readError = fn
 }
 
+/** The demo songs that were changed. They have no folder to be saved in, so the setlists' file keeps them. */
+const editedDemos = new Set<string>()
+
 function persisted(): LibraryState {
-  return { setlists: state.setlists, currentSetlist: state.currentSetlistId, hiddenDemos: state.hiddenDemos }
+  return {
+    setlists: state.setlists,
+    currentSetlist: state.currentSetlistId,
+    hiddenDemos: state.hiddenDemos,
+    editedDemos: Object.values(state.songs).filter((s) => editedDemos.has(s.id)).map(recordFromSong),
+  }
+}
+
+/** Saves a demo song's changes (its title, tempo, sections…). */
+export function saveDemo(song: Song) {
+  editedDemos.add(song.id)
+  scheduleSave()
 }
 
 /** library.json couldn't be read at startup: it's left as it is, not replaced with these setlists. */
@@ -142,6 +156,14 @@ export async function loadLibrary(): Promise<void> {
     } catch {
       saved = null
     }
+  }
+  for (const rec of saved?.editedDemos ?? []) {
+    const demo = demos.find((d) => d.id === rec.id)
+    if (!demo) continue
+    // Its sound, length and cover are still the ones Player makes.
+    const { stems, stemFiles, source, artwork, duration, ...changes } = songFromRecord(rec)
+    Object.assign(demo, changes)
+    editedDemos.add(demo.id)
   }
   const hiddenDemos = saved?.hiddenDemos ?? []
   const all: Record<string, Song> = {}

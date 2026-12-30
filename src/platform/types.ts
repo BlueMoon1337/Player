@@ -72,6 +72,8 @@ export interface LibraryState {
   currentSetlist: string | null
   /** Demo songs deleted from the library. */
   hiddenDemos: string[]
+  /** Demo songs whose title, tempo, sections… were changed: they have no song.json of their own. */
+  editedDemos?: SongRecord[]
 }
 
 export interface LibraryData {

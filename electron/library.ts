@@ -161,7 +161,10 @@ function parseLibraryFile(raw: unknown): LibraryState | null {
       return { id: s.id as string, name: (s.name as string).slice(0, 80), songs: ids(s.songs), ends, sections }
     })
   const current = typeof lib.currentSetlist === 'string' && setlists.some((s) => s.id === lib.currentSetlist) ? lib.currentSetlist : null
-  return { setlists, currentSetlist: current, hiddenDemos: ids(lib.hiddenDemos) }
+  const editedDemos = (Array.isArray(lib.editedDemos) ? (lib.editedDemos as ({ id?: unknown } | null)[]) : [])
+    .map((d) => (typeof d?.id === 'string' && ID_RE.test(d.id) ? repairSong(d, d.id) : null))
+    .filter((d): d is SongRecord => !!d)
+  return { setlists, currentSetlist: current, hiddenDemos: ids(lib.hiddenDemos), ...(editedDemos.length ? { editedDemos } : {}) }
 }
 
 const exists = (p: string) =>
@@ -172,7 +175,7 @@ const exists = (p: string) =>
 
 /**
  * The on-disk song library:
- *   <root>/library.json          setlists, the current one, hidden demo songs
+ *   <root>/library.json          setlists, the current one, hidden and edited demo songs
  *   <root>/Songs/<id>/song.json  song settings, sections and stem list
  *   <root>/Songs/<id>/*.wav      the stems (copied in on import)
  *   <root>/.Trash/<id>/          songs deleted this session, so Undo can bring them back;

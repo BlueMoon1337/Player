@@ -97,3 +97,36 @@ test('a folder of pads is a pad for each folder in it, and a pad of its own with
   assert.deepEqual((await lib.listPads()).map((p) => p.name).sort(), ['Plain', 'Shimmer', 'Unzipped', 'Warm'])
   assert.equal(fs.readdirSync(path.join(root, 'Library', 'Pads')).length, 4)
 })
+
+test('changes to a demo song are kept with the setlists', async () => {
+  const lib = new Library(root)
+  await lib.load()
+  const demo = {
+    version: 1 as const,
+    id: 'demo-0',
+    title: 'Morning Song',
+    artist: 'Someone',
+    key: 'Db',
+    bpm: 99,
+    timeSig: [6, 8] as [number, number],
+    clickOffset: 0.25,
+    duration: 72,
+    sections: [
+      { id: 'a', name: 'Intro', start: 0 },
+      { id: 'b', name: 'Verse', start: 7.5, skip: true },
+    ],
+    stems: [],
+  }
+  const state = { setlists: [{ id: 'one', name: 'One', songs: ['demo-0'] }], currentSetlist: 'one', hiddenDemos: ['demo-1'] }
+  await lib.saveState({ ...state, editedDemos: [demo] })
+  const kept = (await lib.load()).state!
+  assert.deepEqual([kept.editedDemos!.length, kept.hiddenDemos], [1, ['demo-1']])
+  for (const [field, value] of Object.entries(demo)) assert.deepEqual(kept.editedDemos![0][field as keyof typeof demo], value, field)
+
+  // Odd ones are left out, and never the setlists with them. A file from before has none.
+  write('library.json', { version: 2, ...state, editedDemos: [null, 5, { id: 'demo-2' }, { ...demo, id: '../x' }, { ...demo, id: 'demo-2', bpm: 'fast' }] })
+  const odd = (await lib.load()).state!
+  assert.deepEqual([odd.setlists[0].songs, odd.editedDemos!.map((d) => [d.id, d.bpm])], [['demo-0'], [['demo-2', 120]]])
+  write('library.json', { version: 2, ...state })
+  assert.equal((await lib.load()).state!.editedDemos, undefined)
+})

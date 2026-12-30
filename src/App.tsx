@@ -26,6 +26,7 @@ import {
   moveInSetlist,
   onReadError,
   removeFromSetlist,
+  saveDemo,
   setlistSongs,
   getLibrary,
   setSectionsEverywhere,
@@ -1163,6 +1164,7 @@ export default function App() {
             })
           }
         }
+        if (changed.source === 'demo') saveDemo(changed)
         if (!desktop || changed.source !== 'library') return
         let saver = songSavers.current.get(changed.id)
         if (!saver) {
