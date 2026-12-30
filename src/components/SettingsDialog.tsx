@@ -135,7 +135,11 @@ function AudioDeviceChoice({ engine, state }: { engine: Engine; state: EngineSta
             {d.label || 'Audio device'}
           </option>
         ))}
+        {state.outputAway && !devices.some((d) => d.deviceId === state.outputDeviceId) && (
+          <option value={state.outputDeviceId}>{state.outputAway} (not connected)</option>
+        )}
       </select>
+      {state.outputAway && <div className="set-value">Playing out of the system default until it’s back.</div>}
       {error && <div className="set-error">{error}</div>}
     </>
   )

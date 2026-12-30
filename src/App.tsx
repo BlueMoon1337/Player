@@ -64,7 +64,7 @@ import { checkForUpdates, dismissResult, startUpdateChecks, useUpdates } from '.
 
 // One audio graph for the lifetime of the page.
 export const engine = new Engine()
-const pad = new PadPlayer(engine.ctx)
+const pad = new PadPlayer(engine.ctx, () => engine.wake())
 pad.connectTo(engine.padInput)
 
 const SETTINGS_KEY = 'player.settings.v1'
@@ -403,12 +403,21 @@ export default function App() {
     engine.fadeSeconds = fadeSeconds
   }, [fadeSeconds])
 
-  // Reconnect to the last-used audio interface if it's present.
+  // Reconnect to the last-used audio interface, now or once it's plugged in; and say so when it's
+  // unplugged (the song goes on out of the default output) and when it's back.
   useEffect(() => {
-    navigator.mediaDevices
-      ?.enumerateDevices?.()
-      .then((d) => engine.restoreOutputDevice(d))
-      .catch(() => {})
+    engine.onOutputNews = (news, name) =>
+      setNotice(
+        news === 'gone'
+          ? {
+              kind: 'warn',
+              text: `${name ? `“${name}”` : 'The audio device'} was disconnected or stopped responding. The sound comes out of the system’s default output until it’s back.`,
+            }
+          : news === 'back'
+            ? { kind: 'info', text: name ? `“${name}” is back: the sound comes out of it again.` : 'The sound is back.' }
+            : { kind: 'error', text: 'No sound: there’s no audio device to play out of. Check the computer’s sound output.' },
+      )
+    void engine.restoreOutputDevice()
   }, [])
 
   // Notices (blue and gold) close by themselves: after 6 seconds, longer for a long one (about a

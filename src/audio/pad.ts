@@ -55,7 +55,11 @@ export class PadPlayer {
   /** Called when an imported pad's WAV can't be read. */
   onError?: (message: string) => void
 
-  constructor(private ctx: AudioContext) {
+  constructor(
+    private ctx: AudioContext,
+    /** Gets the sound going, if it isn't yet (or no longer is). */
+    private wake: () => Promise<unknown> = () => ctx.resume(),
+  ) {
     this.out = ctx.createGain()
     this.out.gain.value = this.volume
     this.out.connect(ctx.destination)
@@ -231,7 +235,7 @@ export class PadPlayer {
       return
     }
     if (!this.voice) this.voice = this.startVoice(this.key)
-    if (this.ctx.state !== 'running') await this.ctx.resume()
+    await this.wake()
   }
 
   /** Crossfades to a new key if the pad is playing. */

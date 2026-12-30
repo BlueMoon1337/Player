@@ -211,6 +211,8 @@ export function BusesTab({ state }: { state: EngineState }) {
   const [assignTo, setAssignTo] = useState<Bus>('main')
   const locked = state.autoPan
   const options = busOptions(state.outputCount)
+  // (The device may have gone since it was chosen, and its outputs with it.)
+  const target = options.includes(assignTo) ? assignTo : 'main'
 
   const outputOf = (id: BusId): Bus => (locked ? autoPanOutput(id) : busOutput(id, s.busOutputs))
   /** Under Auto Pan: the output, or outputs, a bus put on a side in the mixer (Left / Right) goes out of. */
@@ -354,7 +356,7 @@ export function BusesTab({ state }: { state: EngineState }) {
           <>
             <label className="set-assign">
               Assign {picking.size || 'the chosen'} bus{picking.size === 1 ? '' : 'es'} to
-              <select className="set-choice" value={assignTo} onChange={(e) => setAssignTo(e.target.value as Bus)}>
+              <select className="set-choice" value={target} onChange={(e) => setAssignTo(e.target.value as Bus)}>
                 {options.map((b) => (
                   <option key={b} value={b}>
                     {outputLabel(b)} ({outputDesc(b)})
@@ -369,7 +371,7 @@ export function BusesTab({ state }: { state: EngineState }) {
               className="small primary"
               disabled={!picking.size}
               onClick={() => {
-                setOutputs(picking, assignTo)
+                setOutputs(picking, target)
                 setPicking(null)
               }}
             >

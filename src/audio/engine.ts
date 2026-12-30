@@ -3,6 +3,7 @@ import { cuts, fadeOut, fullEnd, nextCut, pastCut, toHeard } from './arrangement
 import { freeMemory, isFoldedStereo } from './decoder'
 import { barBefore, nextBar } from './grid'
 import { peakOf } from './level'
+import { OutputDevice, type OutputNews } from './outputDevice'
 import { type ClickSoundName, renderClick } from './synth'
 import { type Bus, type ChannelSettings, CLICK_CHANNELS, type Song, busTopChannel, isReferenceName, parseBus, sectionEnd } from './types'
 
@@ -138,8 +139,10 @@ export interface EngineState {
   masterVolume: number
   /** Channels on the current output device (2 for plain stereo). */
   outputCount: number
-  /** '' means the system default device. */
+  /** The audio device chosen: '' means the system default device. */
   outputDeviceId: string
+  /** Its name, while it isn't connected (or doesn't play) and the system default plays instead. */
+  outputAway: string | null
   /** The song's own click stem is playing as the click (the generated one is silent). */
   audioClick: boolean
 }
@@ -163,9 +166,6 @@ export const sideKey = (c: { group: 'click' | 'stem'; id: string; name: string }
 export const busSideKey = (bus: string) => (bus === 'click' ? '@click' : `bus:${bus}`)
 
 const MIX_KEY = 'player.mix.v1'
-const OUTPUT_KEY = 'player.output.v1'
-
-type SinkContext = AudioContext & { setSinkId?: (id: string) => Promise<void> }
 
 const DEFAULT_SETTINGS: ChannelSettings = { volume: 0.75, mute: false, solo: false }
 const GROUP_PREFIX = 'bus:'
@@ -225,7 +225,9 @@ export class Engine {
   private outputs = new Map<Bus, Output>()
   private merger!: ChannelMergerNode
   private outputCount = 0
-  private outputDeviceId = ''
+  private readonly device: OutputDevice
+  /** The chosen audio device was disconnected, the sound is back, or there's nothing to play out of (for a notice). */
+  onOutputNews?: (news: OutputNews, name: string) => void
   private clickBus!: Channel
   private channels = new Map<string, Channel>()
   private groups = new Map<string, GroupSettings>()
@@ -300,11 +302,13 @@ export class Engine {
       if (c.id === 'click') this.clickBus = ch
     }
     this.routePad()
-    this.state = this.buildState()
-    this.ctx.addEventListener('sinkchange', () => {
+    const changed = () => {
       this.configureOutputs()
       this.emit()
-    })
+    }
+    this.device = new OutputDevice(this.ctx, changed, (news, name) => this.onOutputNews?.(news, name))
+    this.state = this.buildState()
+    this.ctx.addEventListener('sinkchange', changed)
   }
 
   // ---------------------------------------------------------------- settings
@@ -677,39 +681,22 @@ export class Engine {
   }
 
   get canSelectOutput(): boolean {
-    return typeof (this.ctx as SinkContext).setSinkId === 'function'
+    return this.device.canChoose
   }
 
   /** Switches the audio device ('' = system default). Routing adapts to its channel count. */
-  async setOutputDevice(deviceId: string, label = '') {
-    const ctx = this.ctx as SinkContext
-    if (!ctx.setSinkId) throw new Error('This runtime cannot choose an audio output device')
-    await ctx.setSinkId(deviceId)
-    this.outputDeviceId = deviceId
-    this.configureOutputs()
-    try {
-      localStorage.setItem(OUTPUT_KEY, JSON.stringify({ deviceId, label }))
-    } catch {
-      /* storage unavailable */
-    }
-    this.emit()
+  setOutputDevice(deviceId: string, label = ''): Promise<void> {
+    return this.device.choose(deviceId, label)
   }
 
-  /** Reconnects to the last-used device if it's plugged in. */
-  async restoreOutputDevice(available: MediaDeviceInfo[]) {
-    let saved: { deviceId?: string } = {}
-    try {
-      saved = JSON.parse(localStorage.getItem(OUTPUT_KEY) || '{}')
-    } catch {
-      /* ignore */
-    }
-    if (!saved.deviceId || !this.canSelectOutput) return
-    if (!available.some((d) => d.kind === 'audiooutput' && d.deviceId === saved.deviceId)) return
-    try {
-      await this.setOutputDevice(saved.deviceId)
-    } catch {
-      /* device refused; stay on default */
-    }
+  /** Reconnects to the last-used device: now if it's plugged in, else once it is. */
+  restoreOutputDevice(): Promise<void> {
+    return this.device.restore()
+  }
+
+  /** Gets the sound going, if it isn't yet (or no longer is). False: there's no device to play out of. */
+  wake(): Promise<boolean> {
+    return this.device.start()
   }
 
   // ---------------------------------------------------------------- channels
@@ -1305,7 +1292,7 @@ export class Engine {
   async play() {
     if (!this.song || this.playing) return
     const request = ++this.transportRequest
-    if (this.ctx.state !== 'running') await this.ctx.resume()
+    if (!this.device.running && !(await this.wake())) return
     if (request !== this.transportRequest || !this.song || this.playing) return
     if (this.fading !== 'in') this.cancelFade()
     if (this.atEnd || this.pausedPos >= fullEnd(this.song) - 0.05) this.pausedPos = 0
@@ -1507,7 +1494,7 @@ export class Engine {
   async fadeIn(seconds = this.fadeSeconds) {
     if (!this.song || this.playing) return
     const request = ++this.transportRequest
-    if (this.ctx.state !== 'running') await this.ctx.resume()
+    if (!this.device.running && !(await this.wake())) return
     if (request !== this.transportRequest || this.playing) return
     window.clearTimeout(this.fadeTimer)
     this.fading = 'in'
@@ -1622,6 +1609,7 @@ export class Engine {
 
   private tick() {
     if (!this.playing || !this.song) return
+    this.device.watch()
     if (this.pendingJump && this.ctx.currentTime >= this.pendingJump.when) {
       this.pendingJump = null
       // Landed: the fade-out applies (again) if the song plays into it from here.
@@ -1758,7 +1746,8 @@ export class Engine {
       fade: this.fading,
       masterVolume: this.masterVolume,
       outputCount: this.outputCount,
-      outputDeviceId: this.outputDeviceId,
+      outputDeviceId: this.device.id,
+      outputAway: this.device.away,
       audioClick: this.audioClick,
       channels: this.order.map((id) => {
         const c = this.channels.get(id)!
