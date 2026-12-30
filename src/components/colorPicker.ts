@@ -32,7 +32,7 @@ export async function askHex(what: string, initial: string): Promise<string | nu
     if (typed === null) return null
     const c = parseHex(typed)
     if (c) return c
-    await alertDialog({ title: 'Not a Hex Code', message: `“${typed.trim()}” isn’t a colour’s hex code. Type six digits from 0–9 and A–F, as in #2563EB.` })
+    await alertDialog({ title: 'Not a Hex Code', message: `“${typed.trim()}” isn’t a color’s hex code. Type six digits from 0–9 and A–F, as in #2563EB.` })
     text = typed
   }
 }

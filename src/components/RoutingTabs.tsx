@@ -333,7 +333,7 @@ export function BusesTab({ state }: { state: EngineState }) {
               <span
                 className="set-bus-color"
                 style={{ background: busColor(b.id, s.busColors) }}
-                title="Right-click for its colour"
+                title="Right-click for its color"
                 aria-hidden="true"
               />
             </LinkRow>
@@ -427,8 +427,8 @@ export function SectionsTab() {
   return (
     <div className="set-routing">
       <p className="set-sub-desc">
-        A section’s colour goes by its name: every “Verse 1”, in every song and setlist, is the colour chosen for “Verse 1”.
-        Automatic colours a section by its kind (verses indigo, choruses orange…). A section’s Color in the timeline or Song
+        A section’s color goes by its name: every “Verse 1”, in every song and setlist, is the color chosen for “Verse 1”.
+        Automatic colors a section by its kind (verses indigo, choruses orange…). A section’s Color in the timeline or Song
         Settings changes it here too.
       </p>
       <label className="set-filter">
@@ -475,7 +475,7 @@ export function SectionsTab() {
           onClick={async () => {
             const ok = await confirmDialog({
               title: 'Reset Section Colors?',
-              message: 'Every section name goes back to its automatic colour, in every song and setlist.',
+              message: 'Every section name goes back to its automatic color, in every song and setlist.',
               confirmLabel: 'Reset',
             })
             if (ok) {

@@ -744,7 +744,7 @@ export function Mixer(p: Props) {
                 <div key={b.id} className="bus-block" style={{ ['--bus-color' as string]: busColor(b.id, settings.busColors) }}>
                   <button
                     className="bus-block-head"
-                    title={`${name} bus: ${b.tracks.length} track${b.tracks.length === 1 ? '' : 's'}. Click for its colour and name.`}
+                    title={`${name} bus: ${b.tracks.length} track${b.tracks.length === 1 ? '' : 's'}. Click for its color and name.`}
                     onClick={(e) => showContextMenu(e, blockMenu(b.id))}
                     onContextMenu={(e) => {
                       e.stopPropagation()

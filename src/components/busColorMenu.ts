@@ -32,7 +32,7 @@ export function busColorItems(id: BusId): MenuItem[] {
     ),
     {
       label: `${custom ? '✓ ' : ''}Custom…`,
-      hint: custom ? hexText(chosen!) : 'colour picker',
+      hint: custom ? hexText(chosen!) : 'color picker',
       swatch: custom ? chosen! : CUSTOM_SWATCH,
       onClick: () => pickColor(busColor(id, getSettings().busColors), (c) => set(c)),
     },
