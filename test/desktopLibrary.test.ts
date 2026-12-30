@@ -31,7 +31,7 @@ const song = (id: string, file: string): SongRecord => ({
 const data = (songs: SongRecord[], unreadable?: string[]): LibraryData => ({
   root: '/library',
   songs,
-  state: { version: 1, setlists: [{ id: 'one', name: 'One', songs: songs.map((s) => s.id) }], currentSetlist: 'one', hiddenDemos: [] },
+  state: { setlists: [{ id: 'one', name: 'One', songs: songs.map((s) => s.id) }], currentSetlist: 'one', hiddenDemos: [] },
   ...(unreadable ? { unreadable } : {}),
 })
 
