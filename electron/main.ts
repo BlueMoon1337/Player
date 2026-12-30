@@ -24,7 +24,7 @@ import * as updates from './updates'
 import * as packages from './packages'
 import { AUDIO_EXTENSIONS, importPaths } from './importer'
 import { importPads } from './pads'
-import { CUE_LANGUAGES, type CueLanguage, cleanPhrase, renderCues } from './cues'
+import { CUE_LANGUAGES, type CueLanguage, renderCues } from './cues'
 import { type ExportFormat, exportApp, exportFile, exportFormats } from './selfExport'
 import { ConsoleLink, cleanTargets, isTarget } from './console'
 import { LumenLink } from './lumen'
@@ -483,8 +483,7 @@ function registerIpc() {
   handle('cues:render', async (lang: unknown, phrases: unknown) => {
     if (!(CUE_LANGUAGES as readonly unknown[]).includes(lang)) throw new Error('Unknown cue language')
     if (!Array.isArray(phrases) || phrases.length > 200) throw new Error('Expected a list of phrases')
-    const list = [...new Set(phrases.map(cleanPhrase).filter((p): p is string => !!p))]
-    return renderCues(cuesRoot(), lang as CueLanguage, list)
+    return renderCues(cuesRoot(), lang as CueLanguage, phrases)
   })
 
   handle('pads:list', () => library.listPads())

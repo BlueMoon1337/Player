@@ -354,8 +354,8 @@ export interface DesktopAPI {
     writeText(text: string): Promise<void>
   }
   cues: {
-    /** Makes spoken cues in a language's voice; resolves to each phrase's file (see cueUrl). */
-    render(lang: string, phrases: string[]): Promise<Record<string, string>>
+    /** Makes spoken cues in a language's voice; resolves to each phrase's file (see cueUrl), and why any couldn't be made. */
+    render(lang: string, phrases: string[]): Promise<{ files: Record<string, string>; problem: string | null }>
   }
   pads: {
     list(): Promise<PadRecord[]>

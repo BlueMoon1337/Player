@@ -559,34 +559,44 @@ export default function App() {
       const idx = await guideCues()
       const recorded = new Map(phrases.map((p) => [p, guideCueUrl(idx, lang, p)]))
       const rest = phrases.filter((p) => !recorded.get(p))
-      let files: Record<string, string> = {}
       let problem: string | null = null
-      if (rest.length && desktop) {
-        try {
-          files = await desktop.cues.render(lang, rest)
-        } catch (e) {
-          // The recorded cues still play; only these names go unspoken.
-          problem = (e as Error).message
-        }
-      }
-      try {
+      /** Lays out what there is to say: a name that can't be read goes without a cue, and the others keep theirs. */
+      const lay = async (files: Record<string, string>) => {
         const samples = new Map<string, AudioBuffer>()
         for (const p of phrases) {
           const url = recorded.get(p) ?? (files[p] ? cueUrl(lang, files[p]) : null)
           if (!url) continue
-          let buf = cueSamples.current.get(url)
-          if (!buf) {
-            buf = prepareCue(engine.ctx, (await decodeAudio(engine.ctx, url)).buffer)
-            cueSamples.current.set(url, buf)
+          try {
+            let buf = cueSamples.current.get(url)
+            if (!buf) {
+              buf = prepareCue(engine.ctx, (await decodeAudio(engine.ctx, url)).buffer)
+              cueSamples.current.set(url, buf)
+            }
+            samples.set(p, buf)
+          } catch (e) {
+            problem ??= `“${p}”: ${(e as Error).message}`
           }
-          samples.set(p, buf)
         }
-        if (!stale && engine.currentSong === song) engine.setCues(samples.size ? renderCues(engine.ctx, song, lang, countIn, samples) : null)
-      } catch (e) {
-        problem ??= (e as Error).message
-        if (!stale) engine.setCues(null)
+        if (stale || engine.currentSong !== song) return
+        try {
+          engine.setCues(samples.size ? renderCues(engine.ctx, song, lang, countIn, samples) : null)
+        } catch (e) {
+          // (A long song's cue track, with no memory left for it.)
+          engine.setCues(null)
+          problem ??= (e as Error).message
+        }
       }
-      if (problem && !stale) setNotice({ kind: 'warn', text: `Couldn't make all the spoken cues: ${problem}` })
+      if (rest.length && desktop) {
+        const made = desktop.cues.render(lang, rest).catch((e: Error) => ({ files: {}, problem: e.message }))
+        // The computer's voice can take seconds over a new name: the recorded ones don't wait for it.
+        const soon = await Promise.race([made, new Promise<null>((done) => setTimeout(done, 200, null))])
+        if (!soon && rest.length < phrases.length) await lay({})
+        const spoken = await made
+        problem ??= spoken.problem
+        await lay(spoken.files)
+      } else await lay({})
+      if (stale) return
+      if (problem) setNotice({ kind: 'warn', text: `Couldn’t make all the spoken cues: ${problem}` })
     })()
     return () => {
       stale = true

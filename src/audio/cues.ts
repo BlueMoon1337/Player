@@ -56,15 +56,36 @@ const NUMBERS: Record<'en' | 'es' | 'pt' | 'fr', string[]> = {
 
 const base = (lang: Lang) => (lang === 'en-female' || lang === 'en-male' ? 'en' : lang)
 
-/** What's said for a section; null for a count-in, which needs no cue. */
+/** What a name may have around it that isn't said: "- Vamp", "* Chorus *", "Verse 1:". */
+const TRIMMINGS = /^[\s\p{Pd}\p{Pi}\p{Pf}_.,:;!?¡¿*•·…~=|/\\"']+|[\s\p{Pd}\p{Pi}\p{Pf}_.,:;!?¡¿*•·…~=|/\\"']+$/gu
+/** All of it in brackets: "[Chorus]". */
+const IN_BRACKETS = /^[([{<](.*)[)\]}>]$/s
+/** How many times it's played: "Chorus x2", "Bridge (3x)". */
+const TIMES = /[\s([]+(?:[x×]\s*\d+|\d+\s*[x×])[)\]]*$/i
+
+/** The words of a section's name: a dash before one would be taken for an option by the computer's voice. */
+function words(name: string): string {
+  let n = name.normalize('NFC')
+  for (;;) {
+    const before = n
+    n = n.replace(TRIMMINGS, '')
+    n = (IN_BRACKETS.exec(n)?.[1] ?? n).replace(TIMES, '')
+    if (n === before) return n
+  }
+}
+
+/** What's said for a section; null for a count-in, which needs no cue, and for a name without words. */
 export function cuePhrase(name: string, lang: Lang): string | null {
-  const n = name.trim()
+  const n = words(name)
   if (!n || /^count/i.test(n)) return null
   const b = base(lang)
   if (b === 'en') return n
-  const num = /\s*(\d+)$/.exec(n)?.[1]
-  const word = SECTION_WORDS[b].find(([re]) => re.test(n))?.[1]
-  return word ? (num ? `${word} ${num}` : word) : n
+  const found = SECTION_WORDS[b].find(([re]) => re.test(n))
+  if (!found) return n
+  const [re, word] = found
+  // The number that goes with the word ("Verse 1 (Acoustic)"), else the one at the end.
+  const num = (/^\p{L}*[^\p{L}\d]*(\d+)/u.exec(n.replace(re, '')) ?? /(\d+)$/.exec(n))?.[1]
+  return num ? `${word} ${num}` : word
 }
 
 /** The words counting the rest of a bar after the cue: "two", "three", "four" in 4/4. */

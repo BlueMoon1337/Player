@@ -43,9 +43,14 @@ const ESPEAK_VOICE: Record<CueLanguage, string> = { 'en-female': 'en+f3', 'en-ma
 
 const run = (cmd: string, args: string[], env?: NodeJS.ProcessEnv) =>
   new Promise<string>((resolve, reject) =>
-    execFile(cmd, args, { timeout: 20000, env: { ...process.env, ...env }, windowsHide: true }, (err, stdout) =>
-      err ? reject(err) : resolve(String(stdout)),
-    ),
+    execFile(cmd, args, { timeout: 20000, env: { ...process.env, ...env }, windowsHide: true }, (err, stdout, stderr) => {
+      if (!err) return resolve(String(stdout))
+      // What it said went wrong, not the whole command it was given.
+      const said = String(stderr).trim().split('\n').pop()
+      if (err.killed) err.message = `${cmd} didn’t answer`
+      else if (said) err.message = said
+      reject(err)
+    }),
   )
 
 let macVoiceList: { name: string; locale: string }[] | null = null
@@ -120,40 +125,64 @@ async function speak(lang: CueLanguage, text: string, out: string) {
   }
 }
 
-/** A short, plain phrase: what a cue may say. */
+/** A short, plain phrase: what a cue may say. (A dash before it would be an option to the voice.) */
 export function cleanPhrase(p: unknown): string | null {
   if (typeof p !== 'string') return null
-  const s = p.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60)
+  const s = p.replace(/[\u0000-\u001f]/g, ' ').replace(/^[\s-]+/, '').slice(0, 60).trim()
   return s || null
 }
 
-/**
- * Makes (or finds) a WAV for each phrase in the language's voice. Resolves to the file name of
- * each, in <root>/<language>/.
- */
-export async function renderCues(root: string, lang: CueLanguage, phrases: string[]): Promise<Record<string, string>> {
-  const dir = path.join(root, lang)
-  await fs.mkdir(dir, { recursive: true })
-  const files: Record<string, string> = {}
-  for (const phrase of phrases) {
-    // v2: better voices chosen, at 44.1 kHz (made again rather than reusing the old ones).
-    const file = `${createHash('sha1').update(`v2\n${lang}\n${phrase}`).digest('hex').slice(0, 20)}.wav`
-    const out = path.join(dir, file)
-    const exists = await fs
-      .stat(out)
-      .then((s) => s.size > 44)
-      .catch(() => false)
-    if (!exists) {
+/** The WAVs being made now: asked for again meanwhile (the song was edited), each is still made once. */
+const making = new Map<string, Promise<void>>()
+
+/** Makes a phrase's WAV, unless it's there. */
+function make(lang: CueLanguage, text: string, out: string): Promise<void> {
+  let busy = making.get(out)
+  if (!busy) {
+    busy = (async () => {
+      const there = await fs.stat(out).then((s) => s.size > 44, () => false)
+      if (there) return
       const tmp = `${out}.${process.pid}.tmp.wav`
       try {
-        await speak(lang, phrase, tmp)
+        await speak(lang, text, tmp)
         await fs.rename(tmp, out)
       } catch (e) {
         await fs.rm(tmp, { force: true })
         throw e
       }
-    }
-    files[phrase] = file
+    })().finally(() => making.delete(out))
+    making.set(out, busy)
   }
-  return files
+  return busy
+}
+
+/**
+ * Makes (or finds) a WAV for each phrase in the language's voice. Resolves to the file name of
+ * each, in <root>/<language>/, and what went wrong with any it couldn't make: the others still are.
+ */
+export async function renderCues(
+  root: string,
+  lang: CueLanguage,
+  phrases: unknown[],
+): Promise<{ files: Record<string, string>; problem: string | null }> {
+  const dir = path.join(root, lang)
+  await fs.mkdir(dir, { recursive: true })
+  const files: Record<string, string> = {}
+  let problem: string | null = null
+  let failed = 0
+  for (const phrase of phrases) {
+    const text = cleanPhrase(phrase)
+    if (!text) continue
+    // v2: better voices chosen, at 44.1 kHz (made again rather than reusing the old ones).
+    const file = `${createHash('sha1').update(`v2\n${lang}\n${text}`).digest('hex').slice(0, 20)}.wav`
+    try {
+      await make(lang, text, path.join(dir, file))
+      files[phrase as string] = file
+    } catch (e) {
+      problem ??= (e as Error).message
+      // Two that failed and none that didn't: there's no voice, and the rest would go the same way.
+      if (++failed > 1 && !Object.keys(files).length) break
+    }
+  }
+  return { files, problem }
 }
