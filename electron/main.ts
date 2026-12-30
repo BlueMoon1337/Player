@@ -508,6 +508,7 @@ function registerIpc() {
   })
   handle('pads:delete', async (id: unknown) => {
     const dir = library.padDir(id as string)
+    await library.reach()
     // To the system trash; where that isn't available (or doesn't answer), deleted outright.
     const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timed out')), 5000))
     try {
@@ -604,9 +605,10 @@ function registerIpc() {
 
 
   handle('library:reveal', async (id?: unknown) => {
-    if (id === undefined) return void (await shell.openPath(library.root))
-    assertId(id)
-    await shell.openPath(library.songDir(id))
+    if (id !== undefined) assertId(id)
+    await library.reach()
+    const problem = await shell.openPath(id === undefined ? library.root : library.songDir(id))
+    if (problem) throw new Error(problem)
   })
 
   const consoleName = (name: unknown) => {

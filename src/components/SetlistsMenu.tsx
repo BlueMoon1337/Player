@@ -20,6 +20,7 @@ import {
   setlistSections,
   setlistSongs,
   setlistsWith,
+  showFiles,
   SONG_DRAG,
   useLibrary,
 } from '../library/store'
@@ -261,7 +262,7 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
       items.push('separator', { label: 'Update Section Times', onClick: () => recordSectionTimes(song) })
     }
     if (desktop && song.source === 'library') {
-      items.push('separator', { label: 'Show Files', onClick: () => void desktop!.library.reveal(song.id) })
+      items.push('separator', { label: 'Show Files', onClick: () => void showFiles(song.id) })
     }
     // Deleting from the library is only offered in the library, never from a setlist.
     if (view === 'library') {

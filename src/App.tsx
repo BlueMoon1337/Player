@@ -33,6 +33,7 @@ import {
   setSetlistSections,
   setSongEnd,
   setlistSections,
+  showFiles,
   songChanged,
   songEnd,
   useLibrary,
@@ -1330,7 +1331,7 @@ export default function App() {
           fadeSeconds={fadeSeconds}
           setFadeSeconds={setFadeSeconds}
           libraryRoot={lib.root}
-          onRevealLibrary={desktop ? () => void desktop!.library.reveal() : undefined}
+          onRevealLibrary={desktop ? () => void showFiles() : undefined}
           update={
             desktop
               ? {

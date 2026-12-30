@@ -462,6 +462,15 @@ export async function deleteSong(songId: string) {
   })
 }
 
+/** Opens a song's folder, or the whole library's (desktop only). */
+export async function showFiles(songId?: string) {
+  try {
+    await desktop?.library.reveal(songId)
+  } catch (e) {
+    showNote(`Couldn’t open ${songId ? 'the song’s' : 'the library'} folder: ${(e as Error).message}`)
+  }
+}
+
 /** Call after changing a song in place (title, tempo, sections…) so views update. */
 export function songChanged() {
   set({ version: state.version + 1 }, false)
