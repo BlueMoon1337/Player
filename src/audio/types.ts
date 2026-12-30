@@ -132,9 +132,9 @@ export interface ChannelSettings {
   solo: boolean
 }
 
-/** A stem that's the original recording, for reference (Settings ▸ Reference Track). */
+/** A stem named as the original recording, for reference: "Reference", "Ref Mix", Playback's "Original Song (Reference)". */
 export function isReferenceName(name: string): boolean {
-  return /^(ref|reference|reference mix|ref mix|original|original mix|full mix)( \d+)?$/i.test(name.trim())
+  return /^((ref|reference|original)( (mix|song|track))?( \((reference|cloud song)\))?|full mix)( \d+)?$/i.test(name.trim())
 }
 
 export const KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'] as const

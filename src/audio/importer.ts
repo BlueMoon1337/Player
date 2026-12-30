@@ -4,6 +4,7 @@ import { clickSamples, detectClickMap, songTiming } from './clickmap'
 import { mapLimit } from '../mapLimit'
 import { type AudioInput, DECODERS, decodeAudio, isOutOfMemory, padTo } from './decoder'
 import { songArtwork } from './synth'
+import { trackNames } from './trackNames'
 import { type Section, type Song, type Stem, uid } from './types'
 import type { WavMeta } from './wav'
 
@@ -15,25 +16,6 @@ export function isAudioName(name: string) {
 
 export function isAudioFile(f: File) {
   return f.type.startsWith('audio/') || isAudioName(f.name)
-}
-
-function stemName(fileName: string, prefix: string): string {
-  const base = fileName.replace(/\.[^.]+$/, '')
-  const trimmed = base.slice(prefix.length).replace(/^[\s_\-.]+/, '')
-  // "Keys 1" and "Keys 2" stay as they are, not "1" and "2".
-  return trimmed && !/^\d+$/.test(trimmed) ? trimmed : base
-}
-
-/**
- * What every file name starts with (the song's name, "Way Maker_"), up to the last separator in it:
- * "Bass", "Bells" and "Brass" share no word, so nothing is taken off ("ass", "ells").
- */
-function commonPrefix(names: string[]): string {
-  if (names.length < 2) return ''
-  let p = names[0]
-  for (const n of names) while (!n.startsWith(p)) p = p.slice(0, -1)
-  const cut = Math.max(...[' ', '_', '-', '.'].map((c) => p.lastIndexOf(c)))
-  return cut < 0 ? '' : p.slice(0, cut + 1)
 }
 
 /** One stem to import: its original file name, and where to read it from. */
@@ -143,11 +125,10 @@ export async function importStems(
     throw new Error(skipped.map((s) => `${s.name}: ${s.reason}`).join('; '))
   }
 
-  const names = decoded.map((d) => d.source.name.replace(/\.[^.]+$/, ''))
-  const prefix = commonPrefix(names)
-  const stems: Stem[] = decoded.map((d) => ({
+  const { names, prefix } = trackNames(decoded.map((d) => d.source.name))
+  const stems: Stem[] = decoded.map((d, i) => ({
     id: uid('stem'),
-    name: stemName(d.source.name, prefix).slice(0, 12),
+    name: names[i],
     buffer: d.buffer,
     file: d.source.file,
   }))
@@ -248,7 +229,7 @@ export async function importStems(
     metaTitle ||
     prefix.replace(/[\s_\-.]+$/, '') ||
     name?.title ||
-    (decoded.length === 1 ? names[0] : 'Imported Song')
+    (decoded.length === 1 ? decoded[0].source.name.replace(/\.[^.]+$/, '') : 'Imported Song')
   const song: Song = {
     id: opts.songId ?? uid('song'),
     title,

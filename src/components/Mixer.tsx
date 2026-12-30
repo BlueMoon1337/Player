@@ -190,8 +190,12 @@ function Strip(p: StripProps) {
   )
 }
 
-/** A strip's name: one too long for the strip fades out at its right edge, rather than running into the next. */
+/**
+ * A strip's name: one too long for the strip fades out at its right edge, rather than running into
+ * the next. Its number stays, so "Electric Guitar 1" and "Electric Guitar 2" can be told apart.
+ */
 function FadeName({ text }: { text: string }) {
+  const numbered = /^(.*\S)\s+(\d{1,3})$/.exec(text)
   const ref = useRef<HTMLSpanElement>(null)
   const [long, setLong] = useState(false)
   useLayoutEffect(() => {
@@ -206,9 +210,12 @@ function FadeName({ text }: { text: string }) {
     return () => ro.disconnect()
   }, [text])
   return (
-    <span ref={ref} className={`strip-text ${long ? 'long' : ''}`}>
-      {text}
-    </span>
+    <>
+      <span ref={ref} className={`strip-text ${long ? 'long' : ''}`}>
+        {numbered ? numbered[1] : text}
+      </span>
+      {numbered && <span className="strip-number"> {numbered[2]}</span>}
+    </>
   )
 }
 

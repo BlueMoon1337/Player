@@ -4,9 +4,10 @@
  * Changes go through here so each is one undoable step (history.ts) and is saved: on desktop to
  * library.json in the library folder, on the web to this browser's storage.
  */
-import { adoptSectionColors } from '../settings'
+import { adoptSectionColors, carryToWholeNames } from '../settings'
 import { useSyncExternalStore } from 'react'
 import { demoSongs } from '../audio/synth'
+import { wholeNames } from '../audio/trackNames'
 import { type Section, type Song, uid } from '../audio/types'
 import { desktop } from '../platform'
 import { songFromRecord } from '../platform/library'
@@ -129,7 +130,16 @@ export async function loadLibrary(): Promise<void> {
     const data = await desktop.library.load()
     root = data.root
     saved = data.state
-    songs = data.songs.map(songFromRecord)
+    const renamed: { from: string; to: string }[] = []
+    songs = data.songs.map((rec) => {
+      const stems = wholeNames(rec.stems)
+      stems.forEach((t, i) => t.name !== rec.stems[i].name && renamed.push({ from: rec.stems[i].name, to: t.name }))
+      return songFromRecord({ ...rec, stems })
+    })
+    if (renamed.length) {
+      const called = new Set(songs.flatMap((x) => (x.stemFiles ?? []).map((t) => t.name)))
+      carryToWholeNames(renamed, (name) => called.has(name))
+    }
     unreadable = data.unreadable ?? []
     if (data.stateError) {
       stateUnreadable = true
@@ -189,10 +199,6 @@ export function setlistSongs(setlist: Setlist | undefined, s = state): Song[] {
 }
 
 /**
- * Whether a song has sections of its own, not just the one an import without markers or an
- * Ableton set gives it ("Song", or "Start" before the first marker found).
- */
-/**
  * Whether a song has sections at all: of its own, or in the current setlist's edit of it (what's
  * shown). Saved section times are offered only to a song with neither.
  */
@@ -200,6 +206,10 @@ export function hasSections(song: Song): boolean {
   return hasOwnSections(song) || hasOwnSections({ ...song, librarySections: undefined })
 }
 
+/**
+ * Whether a song has sections of its own, not just the one an import without markers or an
+ * Ableton set gives it ("Song", or "Start" before the first marker found).
+ */
 export function hasOwnSections(song: Song): boolean {
   const own = song.librarySections ?? song.sections
   return own.length > 1 || (own.length === 1 && !/^(song|start)$/i.test(own[0].name.trim()))

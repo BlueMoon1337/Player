@@ -276,6 +276,16 @@ export function defaultTrackBus(name: string): BusId {
   return GUESSES.find(([re]) => re.test(words))?.[1] ?? 'aux'
 }
 
+/**
+ * Which of a song's tracks is its original mix, kept beside its stems (Settings ▸ Reference Track).
+ * Never all the music there is: a song imported as one "Original Mix.wav" is that, and plays.
+ */
+export function referenceOf(song: { stems: { id: string; name: string }[]; clickStem?: string | null }): (track: { id: string; name: string }) => boolean {
+  const named = (t: { id: string; name: string }) => t.id !== song.clickStem && isReferenceName(t.name)
+  const music = song.stems.some((t) => t.id !== song.clickStem && !named(t) && !['click', 'guide'].includes(defaultTrackBus(t.name)))
+  return (t) => music && named(t)
+}
+
 /** Where a track goes: its own routing from Settings ▸ Tracks, else Playback's. */
 export function trackBus(name: string, overrides: Record<string, string>): BusId {
   const k = key(name)

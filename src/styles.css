@@ -869,6 +869,14 @@ button.small {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
 }
+.strip-number {
+  flex: none;
+}
+/* After a name cut short: close to it, and clear of the next strip's. */
+.strip-text.long + .strip-number {
+  margin-left: -5px;
+  padding-right: 5px;
+}
 .strip-name.static {
   cursor: default;
 }

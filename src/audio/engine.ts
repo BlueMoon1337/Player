@@ -1,11 +1,11 @@
-import { BUSES, type BusId, autoPanOutput, busOutput, entryOf, trackBus } from './routing'
+import { BUSES, type BusId, autoPanOutput, busOutput, entryOf, referenceOf, trackBus } from './routing'
 import { cuts, fadeOut, fullEnd, nextCut, pastCut, toHeard } from './arrangement'
 import { freeMemory, isFoldedStereo } from './decoder'
 import { barBefore, nextBar } from './grid'
 import { peakOf } from './level'
 import { OutputDevice, type OutputNews } from './outputDevice'
 import { type ClickSoundName, renderClick } from './synth'
-import { type Bus, type ChannelSettings, CLICK_CHANNELS, type Song, busTopChannel, isReferenceName, parseBus, sectionEnd } from './types'
+import { type Bus, type ChannelSettings, CLICK_CHANNELS, type Song, busTopChannel, parseBus, sectionEnd } from './types'
 
 export type JumpMode = 'immediate' | 'bar' | 'section'
 
@@ -31,6 +31,8 @@ interface Channel {
   fromSong: boolean
   /** The bus it goes to (stems only), by its name: Settings ▸ Tracks. */
   busGroup: BusId | null
+  /** The song's original mix, kept beside its stems: it starts muted, and Settings ▸ Reference Track can hide it. */
+  reference: boolean
 }
 
 /** A bus in the Buses view: a fader, mute and solo over a group of stems. */
@@ -701,7 +703,7 @@ export class Engine {
 
   // ---------------------------------------------------------------- channels
 
-  private createChannel(id: string, name: string, group: 'click' | 'stem', fromSong = false): Channel {
+  private createChannel(id: string, name: string, group: 'click' | 'stem', fromSong = false, reference = false): Channel {
     // A song's track: as kept under its song, else as kept before that (under its own id).
     const mix = loadMix()
     const saved = (fromSong ? mix[this.mixKey(id, true)] : undefined) ?? mix[id] ?? {}
@@ -730,12 +732,13 @@ export class Engine {
         ...DEFAULT_SETTINGS,
         volume: fromSong ? this.defaultVolume : DEFAULT_SETTINGS.volume,
         // A song's original mix (a KeyFinder export's Reference) would double the stems: it starts muted.
-        mute: group === 'stem' && isReferenceName(name),
+        mute: reference,
         ...saved,
         solo: false,
       },
       fromSong,
       busGroup: group === 'stem' ? trackBus(name, this.trackBuses) : null,
+      reference,
     }
     if (ch.busGroup && ch.busGroup !== 'click' && !this.groups.has(ch.busGroup)) {
       const g = loadMix()[this.groupKey(ch.busGroup)] ?? {}
@@ -767,7 +770,7 @@ export class Engine {
     for (const ch of all) {
       const s = ch.settings
       const g = grp(ch)
-      let on = !s.mute && !g?.mute && !(this.hideReference && ch.group === 'stem' && isReferenceName(ch.name))
+      let on = !s.mute && !g?.mute && !(this.hideReference && ch.reference)
       // The song's own Guide track says the sections: the spoken cues would talk over it.
       if (cue(ch)) on &&= !guided
       if (onClickBus(ch)) on &&= !stemSolo || s.solo || clickSolo
@@ -896,9 +899,10 @@ export class Engine {
     this.channels.get('cues')!.buffer = null
     this.cuesOverGuide = false
     if (this.songMaster) this.reloadMaster()
+    const reference = referenceOf(song)
     for (const stem of song.stems) {
       // A click stem (e.g. MultiTracks' Click Track) joins the click group and feeds the Click bus.
-      const ch = this.createChannel(stem.id, stem.name, stem.id === song.clickStem ? 'click' : 'stem', true)
+      const ch = this.createChannel(stem.id, stem.name, stem.id === song.clickStem ? 'click' : 'stem', true, reference(stem))
       ch.buffer = stem.buffer
       if (isFoldedStereo(stem.buffer)) {
         // Kept as one channel but stereo in the file: out of both sides at its full level, as
@@ -1758,7 +1762,7 @@ export class Engine {
           busGroup: c.busGroup,
           output: this.channelOutput(c),
           side: this.sideOf(c),
-          reference: c.group === 'stem' && isReferenceName(c.name),
+          reference: c.reference,
           settings: c.settings,
         }
       }),

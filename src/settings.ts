@@ -3,6 +3,7 @@
  * browser profile's storage and read through useSettings() / getSettings().
  */
 import { useSyncExternalStore } from 'react'
+import { defaultTrackBus, entryOf, withoutEntry } from './audio/routing'
 import { isSectionColor, sectionColor, sectionNameKey, setSectionNameColors } from './audio/types'
 
 export type ClickSound = 'classic' | 'woodblock' | 'hihat' | 'beep'
@@ -201,5 +202,43 @@ export function adoptSectionColors(groups: { id: string; sections: { name: strin
     localStorage.setItem(ADOPTED_KEY, JSON.stringify([...done]))
   } catch {
     /* storage unavailable: carried over again next time, for names still without a colour */
+  }
+}
+
+const WHOLE_NAMES_KEY = 'player.prefs.wholeNames'
+
+/**
+ * For tracks whose names were cut short until 1.4.35 ("Background V", audio/trackNames.ts): what
+ * was chosen for the short name (its bus, another name, a side) goes to the whole ones, once for
+ * each, so one put back to its default stays so. The short name's own entry goes, unless a track is
+ * still called that.
+ */
+export function carryToWholeNames(renamed: { from: string; to: string }[], stillCalled: (name: string) => boolean) {
+  let done: string[] = []
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(WHOLE_NAMES_KEY) || '[]')
+    if (Array.isArray(list)) done = list.filter((x): x is string => typeof x === 'string')
+  } catch {
+    /* storage unavailable */
+  }
+  const carried = new Set(done)
+  const fresh = [...new Map(renamed.map((r) => [r.to, r])).values()].filter((r) => !carried.has(r.to))
+  if (!fresh.length) return
+  for (const key of ['trackBuses', 'trackNames', 'faderSides'] as const) {
+    let table = settings[key]
+    const chosen = fresh.map((r) => ({ ...r, value: entryOf(table, r.from) }))
+    for (const { from, to, value } of chosen) {
+      if (value === undefined) continue
+      // What the whole name has already, or gives by itself, needs no entry.
+      const needless = entryOf(table, to) !== undefined || value === (key === 'trackBuses' ? defaultTrackBus(to) : key === 'trackNames' ? to : null)
+      if (!needless) table = { ...table, [to]: value }
+      if (!stillCalled(from)) table = withoutEntry(table, from)
+    }
+    setSetting(key, table)
+  }
+  try {
+    localStorage.setItem(WHOLE_NAMES_KEY, JSON.stringify([...done, ...fresh.map((r) => r.to)]))
+  } catch {
+    /* storage unavailable: carried over again next time */
   }
 }
