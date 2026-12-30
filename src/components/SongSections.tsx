@@ -90,7 +90,8 @@ export function StartField({ value, disabled, onCommit }: { value: number; disab
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') commit()
-        if (e.key === 'Escape') {
+        // Drops what's been typed; with nothing typed, Escape closes the window.
+        if (e.key === 'Escape' && draft !== null) {
           e.stopPropagation()
           setDraft(null)
           setBad(false)
@@ -119,7 +120,7 @@ function FadeField({ value, onCommit }: { value: number; onCommit: (seconds: num
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') commit()
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && draft !== null) {
           e.stopPropagation()
           setDraft(null)
         }
