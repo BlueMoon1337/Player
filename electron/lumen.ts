@@ -347,7 +347,7 @@ export class LumenLink {
         name: m.name,
         address: loopback ? (prev?.address ?? from) : from,
         local: loopback ? Date.now() : (prev?.local ?? 0),
-        version: String(m.version ?? ''),
+        version: typeof m.version === 'string' ? m.version : '',
         ready: m.ready === true,
         allowed: m.allowed === true,
         countdowns: typeof m.countdowns === 'number' ? m.countdowns : 0,

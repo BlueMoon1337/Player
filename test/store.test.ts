@@ -33,3 +33,24 @@ test('a demo song that was changed is still changed the next time, and the other
   assert.deepEqual([again['demo-0'].source, again['demo-0'].stemFiles, again['demo-0'].duration, again['demo-0'].artwork], ['demo', undefined, duration, artwork])
   assert.deepEqual([again['demo-1'].title, again['demo-1'].bpm, again['demo-1'].sections.length], [second.title, second.bpm, second.sections.length])
 })
+
+test('files of a song that can’t be loaded are named once for each reason, and not when it’s all of them', async () => {
+  const { missingText, songFromRecord } = await import('../src/platform/library')
+  const files = ['Bass.wav', 'Drums.wav', 'Keys.wav']
+  const song = songFromRecord({
+    version: 1,
+    id: 'song-1',
+    title: 'One',
+    key: 'C',
+    bpm: 120,
+    timeSig: [4, 4],
+    clickOffset: 0,
+    duration: 10,
+    sections: [],
+    stems: files.map((file) => ({ id: file, name: file, file })),
+  })
+  const because = (...reasons: (string | null)[]) => missingText(song, files.flatMap((file, i) => (reasons[i] ? [{ file, reason: reasons[i]! }] : [])))
+  assert.equal(because('gone', null, null), '“One”: couldn\'t load Bass.wav (gone)')
+  assert.equal(because('gone', 'damaged', 'gone'), '“One”: couldn\'t load Bass.wav, Keys.wav (gone); Drums.wav (damaged)')
+  assert.equal(because('gone', 'gone', 'gone'), '“One”: couldn\'t load any of its files (gone)')
+})

@@ -65,14 +65,28 @@ export function songFromRecord(rec: SongRecord): Song {
   }
 }
 
+interface MissingFile {
+  file: string
+  reason: string
+}
+
+/** What of a song couldn't be loaded, and why: files with the same reason together. */
+export function missingText(song: Song, missing: MissingFile[]): string {
+  const all = song.stemFiles?.length ?? 0
+  const byReason = new Map<string, string[]>()
+  for (const { file, reason } of missing) byReason.set(reason, [...(byReason.get(reason) ?? []), file])
+  const list = [...byReason].map(([reason, files]) => `${all > 1 && files.length === all ? 'any of its files' : files.join(', ')} (${reason})`)
+  return `“${song.title}”: couldn't load ${list.join('; ')}`
+}
+
 /** Decodes a library song's stems from disk, several at once. Stems that fail are reported, not fatal. */
 export async function loadSongStems(
   ctx: AudioContext,
   song: Song,
   onProgress: (done: number, total: number, name: string) => void,
-): Promise<{ stems: Stem[]; missing: string[]; outOfMemory: boolean }> {
+): Promise<{ stems: Stem[]; missing: MissingFile[]; outOfMemory: boolean }> {
   const files = song.stemFiles ?? []
-  const missing: string[] = []
+  const missing: MissingFile[] = []
   let outOfMemory = false
   let finished = 0
   if (files.length) onProgress(0, files.length, files[0].name)
@@ -82,7 +96,7 @@ export async function loadSongStems(
       return { id: f.id, name: f.name, buffer, file: f.file } as Stem
     } catch (e) {
       if (isOutOfMemory(e)) outOfMemory = true
-      missing.push(`${f.file} (${(e as Error).message})`)
+      missing.push({ file: f.file, reason: (e as Error).message })
       return null
     } finally {
       finished++

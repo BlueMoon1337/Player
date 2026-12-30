@@ -452,6 +452,7 @@ export class Library {
     // One that's back already stays as it is (several restored at once, and one of them failed).
     if (!(await exists(dir))) {
       const from = path.join(this.trashDir, id)
+      await this.reach()
       if (!(await exists(from))) throw new Error('its files are gone')
       await fs.rename(from, dir)
     }

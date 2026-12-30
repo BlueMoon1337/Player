@@ -48,6 +48,7 @@ test("a library folder that's gone isn't made again, and says so", async () => {
   fs.renameSync(root, `${root}-away`)
   try {
     for (const r of await Promise.allSettled(saves())) assert.match(r.status === 'rejected' ? (r.reason as Error).message : 'saved', /library folder can’t be reached/)
+    await assert.rejects(lib.restoreSong('song-1'), /library folder can’t be reached/)
     assert.equal(fs.existsSync(root), false)
   } finally {
     fs.renameSync(`${root}-away`, root)

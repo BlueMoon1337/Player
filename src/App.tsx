@@ -59,7 +59,7 @@ import { guideCueUrl, guideCues } from './audio/guideCues'
 import { fadeOut, songEnd as heardEnd } from './audio/arrangement'
 import { decodeAudio, freeMemory } from './audio/decoder'
 import { type ExportFormat, type PadRecord, type SongEndSetting, cueUrl, padUrl } from './platform/types'
-import { type LibraryImport, importIntoLibrary, loadSongStems, recordFromSong } from './platform/library'
+import { type LibraryImport, importIntoLibrary, loadSongStems, missingText, recordFromSong } from './platform/library'
 import { PAD_FILE, keyFromFileName, padNameFromFiles } from './import/pads'
 import { readZipPad, readZipSong } from './import/webZip'
 import { checkForUpdates, dismissResult, startUpdateChecks, useUpdates } from './platform/updates'
@@ -661,7 +661,7 @@ export default function App() {
             text: `“${target.title}”: there wasn't enough memory for ${missing.length} of its stems. Close other apps and choose the song again.`,
           })
         } else if (missing.length) {
-          setNotice({ kind: 'warn', text: `“${target.title}”: couldn't load ${missing.join(', ')}` })
+          setNotice({ kind: 'warn', text: missingText(target, missing) })
         }
       }
       if (!peaks.current.has(target.id)) peaks.current.set(target.id, computePeaks(target.stems, target.duration))

@@ -119,7 +119,11 @@ function registerAppProtocol() {
       }
       // The dev renderer runs on the Vite origin, so allow it to read stems.
       if (DEV_URL) headers['Access-Control-Allow-Origin'] = new URL(DEV_URL).origin
-      return streamFile(file, headers)
+      const res = await streamFile(file, headers)
+      if (res.status !== 404) return res
+      // Missing by itself, or with the whole library (on a drive that's been unplugged)?
+      const why = await library.reach().then(() => null, (e: Error) => e.message)
+      return why ? new Response(why, { status: 404, headers: res.headers }) : res
     } else {
       file = path.resolve(RENDERER_DIR, '.' + path.posix.normalize('/' + parts.join('/')))
       if (file !== RENDERER_DIR && !file.startsWith(RENDERER_DIR + path.sep)) {
