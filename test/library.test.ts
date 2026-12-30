@@ -53,3 +53,15 @@ test("a library folder that's gone isn't made again, and says so", async () => {
   }
   assert.ok((await Promise.allSettled(saves())).slice(0, 2).every((r) => r.status === 'fulfilled'))
 })
+
+test("a library that can't be opened says which folder, and opens once it's there", async () => {
+  // Kept on another drive, with a link to it in its usual place.
+  const link = path.join(root, 'Player Library')
+  const drive = path.join(root, 'drive')
+  fs.symlinkSync(path.join(drive, 'Player Library'), link)
+  const lib = new Library(link)
+  await assert.rejects(lib.load(), { message: `its folder (${link}) can’t be reached` })
+  assert.equal(fs.existsSync(drive), false)
+  write('drive/Player Library/library.json', { version: 2, setlists: [{ id: 'a', name: 'Sunday', songs: [] }], currentSetlist: 'a', hiddenDemos: [] })
+  assert.equal((await lib.load()).state?.setlists[0].name, 'Sunday')
+})

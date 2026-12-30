@@ -293,14 +293,17 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ jumpMode, fadeSeconds, link, padSound, autoPad }))
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ jumpMode, fadeSeconds, link, padSound: missingPad.current ?? padSound, autoPad }))
     } catch {
       /* storage unavailable */
     }
   }, [jumpMode, fadeSeconds, link, padSound, autoPad])
 
+  /** The chosen pad when it isn't there this time (its files are still in iCloud, say): it stays the choice for the next. */
+  const missingPad = useRef<string | null>(null)
   /** The Default Ambient Pad (Pad Player menu, Settings): what plays unless the song has its own. */
   const setPadSound = (id: string) => {
+    missingPad.current = null
     setPadSoundState(id)
     const own = engine.currentSong?.pad
     pad.setSound(own && padKnown(own) ? own : id)
@@ -308,15 +311,17 @@ export default function App() {
   const padKnown = (id: string) => PAD_SOUNDS.some((s) => s.id === id) || importedPadsRef.current.some((x) => x.id === id)
   const importedPadsRef = useRef<ImportedPad[]>([])
 
-  // Imported pads: on desktop, the ones saved in the library folder. The saved choice of sound
-  // applies once they're known (it may be one of them).
+  // Imported pads: on desktop, the ones saved in the library folder, once that's open. The saved
+  // choice of sound applies once they're known (it may be one of them).
   useEffect(() => {
     pad.onError = (text) => setNotice({ kind: 'warn', text })
+    if (!lib.ready) return
     const apply = (pads: ImportedPad[]) => {
       pad.setImported(pads)
       setImportedPads(pads)
-      const known = pads.some((x) => x.id === initial.padSound) || PAD_SOUNDS.some((s) => s.id === initial.padSound)
+      const known = padKnown(initial.padSound)
       setPadSound(known ? initial.padSound : PAD_SOUNDS[0].id)
+      if (!known) missingPad.current = initial.padSound
     }
     if (!desktop) return apply([])
     desktop.pads
@@ -324,7 +329,7 @@ export default function App() {
       .then((recs) => apply(recs.map(padFromRecord)))
       .catch(() => apply([]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [lib.ready])
 
   /** Adds imported pads, picks the first, and says what came in (and what didn't). */
   const addPads = (pads: ImportedPad[], failed: { name: string; reason: string }[]) => {
@@ -476,8 +481,23 @@ export default function App() {
     onReadError((text) => setNotice({ kind: 'error', text }))
     onSectionTimesError((text) => setNotice({ kind: 'error', text }))
     onSaving(({ saved, text }) => setNotice({ kind: saved ? 'info' : 'error', text }))
-    loadLibrary().catch((e: Error) => setNotice({ kind: 'error', text: `Couldn't open the song library: ${e.message}` }))
-    void loadSectionTimes()
+    // Its folder can be out of reach (on a drive that isn't plugged in, or macOS was told not to let
+    // Player at it): opened once it can be. The section times are read only then, so that a file
+    // that isn't there yet isn't taken for none saved.
+    let again: number | undefined
+    const open = (tries: number) =>
+      loadLibrary().then(
+        () => {
+          if (tries) setNotice({ kind: 'info', text: 'The song library is open.' })
+          void loadSectionTimes()
+        },
+        (e: Error) => {
+          if (!tries) setNotice({ kind: 'error', text: `Couldn’t open the song library: ${e.message}. Player keeps trying.` })
+          again = window.setTimeout(() => void open(tries + 1), 5000)
+        },
+      )
+    void open(0)
+    return () => window.clearTimeout(again)
   }, [])
 
   // Settings ▸ General: the parts the audio engine applies.

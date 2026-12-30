@@ -256,10 +256,21 @@ export class Library {
   }
 
   async load(): Promise<LibraryData> {
-    await fs.mkdir(this.songsDir, { recursive: true })
+    let folders: string[]
+    try {
+      await fs.mkdir(this.songsDir, { recursive: true })
+      folders = await this.songFolders()
+    } catch (e) {
+      const { code } = e as NodeJS.ErrnoException
+      throw new Error(
+        process.platform === 'darwin' && (code === 'EPERM' || code === 'EACCES')
+          ? 'macOS isn’t letting Player use its folder. Allow Player in System Settings ▸ Privacy & Security ▸ Files and Folders'
+          : `its folder (${this.root}) can’t be reached`,
+      )
+    }
     /** Songs whose song.json is there (in some form) but couldn't be read: in iCloud, say. */
     const unreadable: string[] = []
-    const read = await mapLimit(await this.songFolders(), AT_ONCE, async (id) => {
+    const read = await mapLimit(folders, AT_ONCE, async (id) => {
       try {
         const rec = repairSong(JSON.parse(await fs.readFile(path.join(this.songsDir, id, 'song.json'), 'utf8')), id)
         if (!rec) unreadable.push(id)
