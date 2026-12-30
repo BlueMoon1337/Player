@@ -188,6 +188,8 @@ export default function App() {
   const [fadeSeconds, setFadeSeconds] = useState(initial.fadeSeconds)
   const [link, setLink] = useState(initial.link)
   const [padSound, setPadSoundState] = useState(initial.padSound)
+  /** The chosen pad when it isn't there this time (its files are still in iCloud, say): it stays the choice for the next. */
+  const [missingPad, setMissingPad] = useState<string | null>(null)
   /** The pad comes on, in the song's key, when a song starts. */
   const [autoPad, setAutoPad] = useState(initial.autoPad)
   const [importedPads, setImportedPadsState] = useState<ImportedPad[]>([])
@@ -293,17 +295,15 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ jumpMode, fadeSeconds, link, padSound: missingPad.current ?? padSound, autoPad }))
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ jumpMode, fadeSeconds, link, padSound: missingPad ?? padSound, autoPad }))
     } catch {
       /* storage unavailable */
     }
-  }, [jumpMode, fadeSeconds, link, padSound, autoPad])
+  }, [jumpMode, fadeSeconds, link, padSound, missingPad, autoPad])
 
-  /** The chosen pad when it isn't there this time (its files are still in iCloud, say): it stays the choice for the next. */
-  const missingPad = useRef<string | null>(null)
   /** The Default Ambient Pad (Pad Player menu, Settings): what plays unless the song has its own. */
   const setPadSound = (id: string) => {
-    missingPad.current = null
+    setMissingPad(null)
     setPadSoundState(id)
     const own = engine.currentSong?.pad
     pad.setSound(own && padKnown(own) ? own : id)
@@ -321,7 +321,7 @@ export default function App() {
       setImportedPads(pads)
       const known = padKnown(initial.padSound)
       setPadSound(known ? initial.padSound : PAD_SOUNDS[0].id)
-      if (!known) missingPad.current = initial.padSound
+      if (!known) setMissingPad(initial.padSound)
     }
     if (!desktop) return apply([])
     desktop.pads

@@ -1,6 +1,7 @@
 /**
  * Imports pads into <library>/Pads/<id>/: each zip becomes one pad (its WAVs, wherever they sit in
- * it), and loose WAVs chosen together become one pad. The key each WAV plays comes from its name.
+ * it), as does each folder, and loose WAVs chosen together become one pad. The key each WAV plays
+ * comes from its name.
  */
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -46,20 +47,43 @@ async function importPadZip(lib: Library, zipPath: string, failed: Failed[]): Pr
   }
 }
 
-async function importPadFiles(lib: Library, files: string[], failed: Failed[]): Promise<PadRecord | null> {
-  const pad = await newPad(lib, padNameFromFiles(files))
+async function importPadFiles(lib: Library, files: string[], failed: Failed[], name = padNameFromFiles(files)): Promise<PadRecord | null> {
+  const pad = await newPad(lib, name)
   const used = new Set<string>(['pad.json'])
   for (const src of files) {
-    const name = path.basename(src)
-    const file = uniqueFileName(name, used)
+    const wav = path.basename(src)
+    const file = uniqueFileName(wav, used)
     try {
       await fs.copyFile(src, lib.padPath(pad.id, file))
-      pad.files.push({ key: keyFromFileName(name), file })
+      pad.files.push({ key: keyFromFileName(wav), file })
     } catch {
-      failed.push({ name, reason: 'could not copy file' })
+      failed.push({ name: wav, reason: 'could not copy file' })
     }
   }
   return finish(lib, pad, pad.name, failed)
+}
+
+/**
+ * The pads in a folder (an unzipped pad, or a collection of them): its WAVs are one. If it has none
+ * itself, those in each folder in it are, wherever they sit in that.
+ */
+async function padsIn(dir: string): Promise<{ name: string; files: string[] }[]> {
+  const wavs = async (from: string, recursive: boolean) =>
+    (await fs.readdir(from, { recursive }))
+      .filter((n) => PAD_FILE.test(n) && !isJunk(n.split(path.sep).join('/')))
+      .sort()
+      .map((n) => path.join(from, n))
+  const name = path.basename(dir)
+  const own = await wavs(dir, false)
+  if (own.length) return [{ name, files: own }]
+  const pads: { name: string; files: string[] }[] = []
+  for (const d of await fs.readdir(dir, { withFileTypes: true })) {
+    if (!d.isDirectory() || isJunk(d.name)) continue
+    const files = await wavs(path.join(dir, d.name), true)
+    if (files.length) pads.push({ name: d.name, files })
+  }
+  // One folder in it with WAVs ("WAV"): the pad is what the one chosen is called.
+  return pads.length > 1 ? pads.sort((a, b) => a.name.localeCompare(b.name)) : [{ name, files: pads[0]?.files ?? [] }]
 }
 
 export async function importPads(lib: Library, paths: string[]) {
@@ -71,15 +95,13 @@ export async function importPads(lib: Library, paths: string[]) {
     if (!stat) {
       failed.push({ name: path.basename(p), reason: 'file not found' })
     } else if (stat.isDirectory()) {
-      // A folder (e.g. an unzipped pad): its WAVs are one pad, in a folder inside it if there are none beside that.
-      const wavs = (names: string[]) => names.filter((n) => PAD_FILE.test(n) && !isJunk(n)).sort()
-      let names = wavs(await fs.readdir(p))
-      if (!names.length) names = wavs(await fs.readdir(p, { recursive: true }))
-      const pad = await importPadFiles(lib, names.map((n) => path.join(p, n)), failed)
-      if (pad) {
-        pad.name = path.basename(p)
-        await lib.savePad(pad)
-        pads.push(pad)
+      try {
+        for (const { name, files } of await padsIn(p)) {
+          const pad = await importPadFiles(lib, files, failed, name)
+          if (pad) pads.push(pad)
+        }
+      } catch (e) {
+        failed.push({ name: path.basename(p), reason: (e as Error).message })
       }
     } else if (/\.zip$/i.test(p)) {
       try {

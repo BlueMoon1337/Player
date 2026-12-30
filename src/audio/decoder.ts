@@ -107,7 +107,7 @@ function startWorker(): PooledWorker {
   // ever, and the next file gets a new decoder.
   worker.onerror = () => {
     worker.terminate()
-    pool.splice(pool.indexOf(entry), 1)
+    if (pool.includes(entry)) pool.splice(pool.indexOf(entry), 1)
     for (const id of [...entry.jobs]) finish({ id, kind: 'error', message: 'Player’s audio reader stopped (restart Player if it happens again)' })
   }
   pool.push(entry)

@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
 import { Library } from '../electron/library'
+import { importPads } from '../electron/pads'
 
 let root: string
 beforeEach(() => void (root = fs.mkdtempSync(path.join(os.tmpdir(), 'player-library-'))))
@@ -64,4 +65,35 @@ test("a library that can't be opened says which folder, and opens once it's ther
   assert.equal(fs.existsSync(drive), false)
   write('drive/Player Library/library.json', { version: 2, setlists: [{ id: 'a', name: 'Sunday', songs: [] }], currentSetlist: 'a', hiddenDemos: [] })
   assert.equal((await lib.load()).state?.setlists[0].name, 'Sunday')
+})
+
+test('a folder of pads is a pad for each folder in it, and a pad of its own with WAVs in it', async () => {
+  const lib = new Library(path.join(root, 'Library'))
+  await lib.load()
+  const wavs = (dir: string, ...names: string[]) => names.forEach((n) => write(`${dir}/${n}`, 'RIFF'))
+  wavs('Collection/Warm/WAV', 'Warm - C.wav', 'Warm - D.wav', '._Warm - C.wav')
+  wavs('Collection/Shimmer', 'Shimmer - C.wav', 'Shimmer - F#.wav')
+  wavs('Collection/Notes', 'Read Me.txt')
+  wavs('Collection/__MACOSX/Shimmer', '._Shimmer - C.wav')
+  wavs('Unzipped/WAV Files', 'Glass - Eb.wav')
+  wavs('Plain', 'Plain - G.wav')
+  wavs('Plain/Old', 'Old - G.wav')
+  wavs('Nothing/Here', 'Read Me.txt')
+  const { pads, failed } = await importPads(lib, ['Collection', 'Unzipped', 'Plain', 'Nothing', 'Gone'].map((n) => path.join(root, n)))
+  assert.deepEqual(
+    pads.map((p) => [p.name, p.files.map((f) => f.key).join()]),
+    [
+      ['Shimmer', 'C,Gb'],
+      ['Warm', 'C,D'],
+      ['Unzipped', 'Eb'],
+      ['Plain', 'G'],
+    ],
+  )
+  assert.deepEqual(failed, [
+    { name: 'Nothing', reason: 'no WAV files in it' },
+    { name: 'Gone', reason: 'file not found' },
+  ])
+  // They're all there at the next start, and what found nothing left nothing behind.
+  assert.deepEqual((await lib.listPads()).map((p) => p.name).sort(), ['Plain', 'Shimmer', 'Unzipped', 'Warm'])
+  assert.equal(fs.readdirSync(path.join(root, 'Library', 'Pads')).length, 4)
 })
