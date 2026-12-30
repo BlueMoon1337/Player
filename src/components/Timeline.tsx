@@ -157,16 +157,20 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
     },
   }
 
-  // Static layer: section bands + waveform. Redrawn on resize or song change.
+  // Static layer: section bands + waveform. Redrawn on a change of size or sharpness, or of the song.
   useEffect(() => {
     const cv = canvas.current
     const el = wrap.current
     if (!cv || !el) return
+    let drawn = ''
     const draw = () => {
       const w = el.clientWidth
       // A long song makes a wide canvas; keep it within what a canvas can hold.
       const dpr = Math.min(window.devicePixelRatio || 1, 16000 / Math.max(1, w))
       const h = el.clientHeight
+      const size = `${w} ${h} ${dpr}`
+      if (size === drawn) return
+      drawn = size
       cv.width = Math.round(w * dpr)
       cv.height = Math.round(h * dpr)
       cv.style.width = `${w}px`
@@ -205,9 +209,19 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
       if (grid) drawGrid(g, song, w, h, 0.16)
     }
     draw()
-    const ro = new ResizeObserver(draw)
-    ro.observe(el)
-    return () => ro.disconnect()
+    const resized = new ResizeObserver(draw)
+    resized.observe(el)
+    // The same size in other pixels: the window was moved to a sharper screen, or from one.
+    const sharper = new ResizeObserver(draw)
+    try {
+      sharper.observe(el, { box: 'device-pixel-content-box' })
+    } catch {
+      /* Safari can't tell */
+    }
+    return () => {
+      resized.disconnect()
+      sharper.disconnect()
+    }
   }, [song, peaks, version, editing, grid, sectionColors])
 
   // The playhead and the marking of the section playing move without React. While playing the view
