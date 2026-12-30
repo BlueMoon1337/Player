@@ -467,7 +467,7 @@ export async function showFiles(songId?: string) {
   try {
     await desktop?.library.reveal(songId)
   } catch (e) {
-    showNote(`Couldn’t open ${songId ? 'the song’s' : 'the library'} folder: ${(e as Error).message}`)
+    showNote(`Couldn’t open ${songId ? 'the song’s folder' : 'it'}: ${(e as Error).message}`)
   }
 }
 
