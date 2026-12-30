@@ -1031,7 +1031,8 @@ export default function App() {
         return
       }
       if (setlistsOpen) return
-      if (inTextField(t) || t.closest('[role=slider]') || mod || e.altKey) return
+      // (A fader that was just moved has the focus: ↑ and ↓ are its own, and the rest work as ever.)
+      if (inTextField(t) || mod || e.altKey) return
       // A key held down (or a foot pedal held a moment too long) acts once: play, the fade and the
       // loops are toggles, and repeating would undo them again. ← and → may be held to move on.
       if (e.repeat && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') {
