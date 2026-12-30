@@ -83,30 +83,43 @@ export const DECODERS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency |
 
 interface PooledWorker {
   worker: Worker
-  busy: number
+  /** The decodes it has been given and not finished, by their ids. */
+  jobs: Set<number>
 }
 const pool: PooledWorker[] = []
 let nextId = 1
 /** What hears each decode's messages, until its last. */
 const pending = new Map<number, (r: DecodeResponse) => void>()
 
-/** The least busy decoder (starting new ones until the pool is full). */
-function getWorker(): Worker {
-  let pick = pool.find((w) => w.busy === 0)
-  if (!pick && pool.length < DECODERS) {
-    const worker = new Worker(new URL('./decoder.worker.ts', import.meta.url), { type: 'module' })
-    const entry: PooledWorker = { worker, busy: 0 }
-    worker.onmessage = ({ data }: MessageEvent<DecodeResponse>) => {
-      pending.get(data.id)?.(data)
-      if (data.kind === 'start' || data.kind === 'piece') return
-      entry.busy--
-      pending.delete(data.id)
+function startWorker(): PooledWorker {
+  const worker = new Worker(new URL('./decoder.worker.ts', import.meta.url), { type: 'module' })
+  const entry: PooledWorker = { worker, jobs: new Set() }
+  const finish = (r: DecodeResponse) => {
+    const hear = pending.get(r.id)
+    if (r.kind !== 'start' && r.kind !== 'piece') {
+      entry.jobs.delete(r.id)
+      pending.delete(r.id)
     }
-    pool.push(entry)
-    pick = entry
+    hear?.(r)
   }
-  pick ??= pool.reduce((a, b) => (b.busy < a.busy ? b : a))
-  pick.busy++
+  worker.onmessage = ({ data }: MessageEvent<DecodeResponse>) => finish(data)
+  // It couldn't start, or broke down: what it was given fails, rather than being waited for for
+  // ever, and the next file gets a new decoder.
+  worker.onerror = () => {
+    worker.terminate()
+    pool.splice(pool.indexOf(entry), 1)
+    for (const id of [...entry.jobs]) finish({ id, kind: 'error', message: 'Player’s audio reader stopped (restart Player if it happens again)' })
+  }
+  pool.push(entry)
+  return entry
+}
+
+/** Gives a decode to the least busy decoder (starting new ones until the pool is full). */
+function getWorker(id: number): Worker {
+  let pick = pool.find((w) => w.jobs.size === 0)
+  if (!pick && pool.length < DECODERS) pick = startWorker()
+  pick ??= pool.reduce((a, b) => (b.jobs.size < a.jobs.size ? b : a))
+  pick.jobs.add(id)
   return pick.worker
 }
 
@@ -143,7 +156,7 @@ export async function decodeAudio(ctx: BaseAudioContext, input: AudioInput, seco
       else if (r.kind === 'error') reject(new Error(r.message))
       else resolve(r)
     })
-    getWorker().postMessage({ id, input, sampleRate: ctx.sampleRate } satisfies DecodeRequest, input instanceof ArrayBuffer ? [input] : [])
+    getWorker(id).postMessage({ id, input, sampleRate: ctx.sampleRate } satisfies DecodeRequest, input instanceof ArrayBuffer ? [input] : [])
   })
   if ('buffer' in res) return res
   let buffer: AudioBuffer
