@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Engine, EngineState, JumpMode, LoopMode } from '../audio/engine'
-import { FADE_DEFAULT, fadeOut, heardLength as heardLengthOf, heardSections, joins, pastCut, toHeard, toSong } from '../audio/arrangement'
+import { FADE_DEFAULT, cuts, fadeOut, heardLength as heardLengthOf, heardSections, joins, pastCut, toHeard, toSong } from '../audio/arrangement'
 import { beatGrid, nearestBar } from '../audio/grid'
 import {
   SECTION_TYPES,
@@ -195,13 +195,13 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
       }
       if (peaks) {
         const mid = h / 2
+        const heights = heightsOf(song, peaks, w)
         for (const { section: s, start, end } of heardSections(song)) {
           const x0 = Math.floor(x(start))
           const x1 = Math.ceil(x(end))
           g.fillStyle = colorOf(s) + 'd0'
           for (let px = x0; px < x1; px++) {
-            const v = peakAt(song, peaks, px, w)
-            const amp = Math.max(0.5, v * (h * 0.42))
+            const amp = Math.max(0.5, heights[px] * (h * 0.42))
             g.fillRect(px, mid - amp, 1, amp * 2)
           }
         }
@@ -436,26 +436,34 @@ function drawGrid(g: CanvasRenderingContext2D, song: Song, w: number, h: number,
   }
 }
 
-/** The waveform's height at a pixel of the timeline as heard (`w` wide), from the song's own peaks. */
-function peakAt(song: Song, peaks: Float32Array, px: number, w: number): number {
+/** The waveform's height at each pixel of the timeline as heard (`w` wide), from the song's own peaks. */
+function heightsOf(song: Song, peaks: Float32Array, w: number): Float32Array {
   const length = heardLengthOf(song)
-  const from = toSong(song, (px / w) * length)
-  const to = from + length / w
-  const b = Math.floor((from / song.duration) * peaks.length)
-  const b2 = Math.max(b + 1, Math.floor((to / song.duration) * peaks.length))
-  let v = 0
-  for (let k = b; k < b2 && k < peaks.length; k++) v = Math.max(v, peaks[k])
-  return v
+  // As toSong does, with the cuts looked up once: a long song's timeline is 16,000 pixels.
+  const left = cuts(song)
+  const heights = new Float32Array(w + 1)
+  for (let px = 0; px <= w; px++) {
+    let from = (px / w) * length
+    for (const c of left) if (from >= c.start - 1e-6) from += c.end - c.start
+    from = Math.min(from, song.duration)
+    const to = from + length / w
+    const b = Math.floor((from / song.duration) * peaks.length)
+    const b2 = Math.min(peaks.length, Math.max(b + 1, Math.floor((to / song.duration) * peaks.length)))
+    let v = 0
+    for (let k = b; k < b2; k++) if (peaks[k] > v) v = peaks[k]
+    heights[px] = v
+  }
+  return heights
 }
 
 function drawSongMap(g: CanvasRenderingContext2D, song: Song, peaks: Float32Array | null, w: number, h: number) {
   if (getSettings().waveformGrid) drawGrid(g, song, w, h, 0.09)
   if (!peaks) return
   const mid = h / 2
+  const heights = heightsOf(song, peaks, w)
   g.fillStyle = 'rgba(228, 228, 231, 0.72)'
   for (let px = 0; px < w; px++) {
-    const v = peakAt(song, peaks, px, w)
-    const amp = Math.max(0.5, v * (h * 0.36))
+    const amp = Math.max(0.5, heights[px] * (h * 0.36))
     g.fillRect(px, mid - amp, 1, amp * 2)
   }
 }
