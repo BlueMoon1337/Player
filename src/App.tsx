@@ -24,7 +24,7 @@ import {
   importSongs,
   loadLibrary,
   moveInSetlist,
-  onSaveError,
+  onReadError,
   removeFromSetlist,
   setlistSongs,
   getLibrary,
@@ -50,6 +50,7 @@ import {
   savedTimesFor,
   sectionsForSong,
 } from './library/sectionTimes'
+import { Saver, onSaving } from './library/saver'
 import { type MenuCommand, desktop } from './platform'
 import { useSettings } from './settings'
 import { prepareCue, renderCues, songCuePhrases } from './audio/cues'
@@ -196,8 +197,8 @@ export default function App() {
   }
   const padPicker = useRef<HTMLInputElement>(null)
   const peaks = useRef(new Map<string, Float32Array>())
-  /** Song edits waiting to be saved (a moment after the last change), by song id. */
-  const saveTimers = useRef(new Map<string, { timer: number; run: () => Promise<void> }>())
+  /** What saves each edited song (a moment after the last change), by song id. */
+  const songSavers = useRef(new Map<string, Saver>())
   /**
    * The latest song asked for (by a click, a key, the end of a song…) while it loads: an earlier
    * request that finishes loading later doesn't take its place, and ← / → step from it.
@@ -446,10 +447,8 @@ export default function App() {
   useEffect(
     () =>
       desktop?.onFlush(async () => {
-        const waiting = [...saveTimers.current.values()]
-        for (const w of waiting) window.clearTimeout(w.timer)
         flushMix()
-        await Promise.all([...waiting.map((w) => w.run()), flushLibrarySave(), flushSectionTimes()])
+        await Promise.all([...[...songSavers.current.values()].map((x) => x.now()), flushLibrarySave(), flushSectionTimes()])
       }),
     [],
   )
@@ -474,8 +473,9 @@ export default function App() {
 
   // Load the library (from the library folder on desktop) and its setlists.
   useEffect(() => {
-    onSaveError((text) => setNotice({ kind: 'error', text }))
+    onReadError((text) => setNotice({ kind: 'error', text }))
     onSectionTimesError((text) => setNotice({ kind: 'error', text }))
+    onSaving(({ saved, text }) => setNotice({ kind: saved ? 'info' : 'error', text }))
     loadLibrary().catch((e: Error) => setNotice({ kind: 'error', text: `Couldn't open the song library: ${e.message}` }))
     void loadSectionTimes()
   }, [])
@@ -1127,15 +1127,20 @@ export default function App() {
           }
         }
         if (!desktop || changed.source !== 'library') return
-        const pending = saveTimers.current.get(changed.id)
-        if (pending) window.clearTimeout(pending.timer)
-        const run = () => {
-          saveTimers.current.delete(changed.id)
-          return desktop!.library.saveSong(recordFromSong(changed)).catch((e: Error) =>
-            setNotice({ kind: 'error', text: `Couldn't save “${changed.title}”: ${e.message}` }),
+        let saver = songSavers.current.get(changed.id)
+        if (!saver) {
+          saver = new Saver(
+            () => `“${changed.title}”`,
+            400,
+            async () => {
+              const now = getLibrary().songs[changed.id]
+              // (Not one that's been deleted since.)
+              if (now) await desktop!.library.saveSong(recordFromSong(now))
+            },
           )
+          songSavers.current.set(changed.id, saver)
         }
-        saveTimers.current.set(changed.id, { timer: window.setTimeout(run, 400), run })
+        saver.soon()
       }),
     [],
   )

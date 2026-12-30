@@ -198,6 +198,14 @@ export class Library {
     return path.join(this.root, 'Pads')
   }
 
+  /**
+   * Before anything is written: the folder is still there. If it's gone (its drive unplugged, or
+   * moved), making it again would start a second, empty library where the real one was.
+   */
+  async reach() {
+    if (!(await exists(this.songsDir))) throw new Error('the library folder can’t be reached')
+  }
+
   /** <root>/Pads/<id>/: an imported pad's WAVs and its pad.json. */
   padDir(id: string) {
     assertId(id)
@@ -321,6 +329,8 @@ export class Library {
     if (rec.version !== 1 || !Array.isArray(rec.stems)) throw new Error('Invalid song record')
     for (const s of rec.stems) assertFileName(s.file)
     if (rec.artwork !== undefined) assertFileName(rec.artwork)
+    await this.reach()
+    if (!(await exists(this.songDir(rec.id)))) throw new Error('its folder is gone')
     await writeJsonAtomic(path.join(this.songDir(rec.id), 'song.json'), rec)
   }
 
@@ -331,7 +341,7 @@ export class Library {
   async saveState(state: LibraryState) {
     const clean = parseLibraryFile({ version: 2, ...state })
     if (!clean) throw new Error('Invalid library state')
-    await fs.mkdir(this.root, { recursive: true })
+    await this.reach()
     await writeJsonAtomic(path.join(this.root, 'library.json'), { version: 2, ...clean })
   }
 
@@ -369,7 +379,7 @@ export class Library {
     if (!d || d.version !== 1 || !Array.isArray(d.entries)) throw new Error('Invalid section times')
     const json = JSON.stringify({ version: 1, entries: d.entries })
     if (json.length > 20_000_000) throw new Error('Too many section times to save')
-    await fs.mkdir(this.root, { recursive: true })
+    await this.reach()
     await writeJsonAtomic(this.sectionTimesFile, { version: 1, entries: d.entries })
   }
 
@@ -400,9 +410,8 @@ export class Library {
     const dir = this.songDir(id)
     if (!(await exists(dir))) {
       // Its folder is gone already (removed in the Finder, say): there's nothing to move. Unless
-      // it's the whole library that can't be reached.
-      if (!(await exists(this.songsDir))) throw new Error('the library folder can’t be reached')
-      return
+      // it's the whole library that is.
+      return this.reach()
     }
     const dest = path.join(this.trashDir, id)
     await fs.mkdir(this.trashDir, { recursive: true })

@@ -10,6 +10,7 @@
 import { useSyncExternalStore } from 'react'
 import { type Section, type Song, uid } from '../audio/types'
 import { desktop } from '../platform'
+import { Saver } from './saver'
 import { formatStart, parseStart } from './timeText'
 
 export interface SavedSection {
@@ -38,17 +39,15 @@ let entries: SectionTimesEntry[] = []
 let state: 'loading' | 'loaded' | 'failed' = 'loading'
 let readError = ''
 const listeners = new Set<() => void>()
-let saveTimer: number | undefined
+/** Changed before the file was read: saved once it is. */
 let dirty = false
-/** Saves one at a time, in order, so an older list never lands after a newer one. */
-let writing: Promise<void> = Promise.resolve()
 let onError: ((text: string) => void) | null = null
 
 const emit = () => {
   for (const l of listeners) l()
 }
 
-/** Where a failed save is reported. */
+/** Where it's reported that they couldn't be read. */
 export function onSectionTimesError(cb: (text: string) => void) {
   onError = cb
 }
@@ -77,31 +76,23 @@ export async function loadSectionTimes(): Promise<void> {
   if (dirty) save()
 }
 
+const saver = new Saver(
+  () => 'the section times',
+  500,
+  async () => {
+    const data = { version: 1 as const, entries }
+    if (desktop) return desktop.library.saveSectionTimes(data)
+    localStorage.setItem(WEB_KEY, JSON.stringify(data))
+  },
+)
+
 function save() {
-  dirty = true
-  window.clearTimeout(saveTimer)
-  if (state === 'loaded') saveTimer = window.setTimeout(() => void flushSectionTimes(), 500)
+  if (state === 'loaded') saver.soon()
+  else dirty = true
 }
 
 /** Writes any change now (before quitting). */
-export function flushSectionTimes(): Promise<void> {
-  window.clearTimeout(saveTimer)
-  if (!dirty || state !== 'loaded') return writing
-  dirty = false
-  const data = { version: 1 as const, entries }
-  if (!desktop) {
-    try {
-      localStorage.setItem(WEB_KEY, JSON.stringify(data))
-    } catch (e) {
-      onError?.(`Couldn't save the section times: ${(e as Error).message}`)
-    }
-    return writing
-  }
-  writing = writing.then(() =>
-    desktop!.library.saveSectionTimes(data).catch((e: Error) => onError?.(`Couldn't save the section times: ${e.message}`)),
-  )
-  return writing
-}
+export const flushSectionTimes = () => saver.now()
 
 if (!desktop) window.addEventListener('pagehide', () => void flushSectionTimes())
 

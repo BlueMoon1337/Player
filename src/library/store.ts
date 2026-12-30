@@ -13,6 +13,7 @@ import { desktop } from '../platform'
 import { songFromRecord } from '../platform/library'
 import type { LibraryState, SetlistRecord, SongEnd, SongEndSetting } from '../platform/types'
 import { UNDO_KEY, record, showNote } from './history'
+import { Saver } from './saver'
 
 export type Setlist = SetlistRecord
 
@@ -63,55 +64,41 @@ export function useLibrary(): LibrarySnapshot {
 
 // ------------------------------------------------------------------ saving
 
-let saveTimer: number | undefined
-let saveError: ((message: string) => void) | null = null
+let readError: ((message: string) => void) | null = null
 
-/** Where save failures are reported (the app shows them). */
-export function onSaveError(fn: (message: string) => void) {
-  saveError = fn
+/** Where it's reported that the library couldn't all be read (the app shows it). */
+export function onReadError(fn: (message: string) => void) {
+  readError = fn
 }
 
 function persisted(): LibraryState {
   return { setlists: state.setlists, currentSetlist: state.currentSetlistId, hiddenDemos: state.hiddenDemos }
 }
 
-/** The save waiting to happen, if there is one. */
-let savePending = false
-/** The save under way, so the next one waits for it: an earlier save can't land after a later one. */
-let saving: Promise<void> = Promise.resolve()
-
 /** library.json couldn't be read at startup: it's left as it is, not replaced with these setlists. */
 let stateUnreadable = false
 
-function saveNow(): Promise<void> {
-  window.clearTimeout(saveTimer)
-  if (!savePending || stateUnreadable) return saving
-  savePending = false
-  if (desktop) {
-    const state = persisted()
-    saving = saving
-      .then(() => desktop!.library.saveState(state))
-      .catch((e: Error) => saveError?.(`Couldn’t save the setlists: ${e.message}`))
-  } else {
+const saver = new Saver(
+  () => 'the setlists',
+  150,
+  async () => {
+    if (desktop) return desktop.library.saveState(persisted())
     try {
       localStorage.setItem(WEB_KEY, JSON.stringify(persisted()))
     } catch {
       /* storage unavailable */
     }
-  }
-  return saving
-}
+  },
+)
 
 function scheduleSave() {
-  window.clearTimeout(saveTimer)
-  savePending = true
-  saveTimer = window.setTimeout(() => void saveNow(), 150)
+  if (!stateUnreadable) saver.soon()
 }
 
 /** Saves the setlists now if a save is waiting (Player is closing). */
-export const flushLibrarySave = () => saveNow()
+export const flushLibrarySave = () => saver.now()
 
-if (!desktop) window.addEventListener('pagehide', () => void saveNow())
+if (!desktop) window.addEventListener('pagehide', () => void saver.now())
 
 // ---------------------------------------------------------------- loading
 
@@ -143,11 +130,11 @@ export async function loadLibrary(): Promise<void> {
     unreadable = data.unreadable ?? []
     if (data.stateError) {
       stateUnreadable = true
-      saveError?.(
+      readError?.(
         `Couldn’t read the setlists (library.json): ${data.stateError}. Setlist changes now won’t be saved, so the file is left as it is.`,
       )
     } else if (data.stateSetAside) {
-      saveError?.('The setlists file (library.json) couldn’t be read, so the setlists start again. The old file is kept beside it as library.json.unreadable.')
+      readError?.('The setlists file (library.json) couldn’t be read, so the setlists start again. The old file is kept beside it as library.json.unreadable.')
     }
   } else {
     try {
@@ -165,7 +152,7 @@ export async function loadLibrary(): Promise<void> {
   const missing = new Set((saved?.setlists ?? []).flatMap((sl) => sl.songs.filter((id) => held.has(id))))
   if (missing.size && !stateUnreadable) {
     stateUnreadable = true
-    saveError?.(
+    readError?.(
       `${missing.size === 1 ? 'A song' : `${missing.size} songs`} in your setlists couldn’t be read (in iCloud and not downloaded yet, perhaps), so ${missing.size === 1 ? 'it’s' : 'they’re'} left out for now. Setlist changes won’t be saved until Player is restarted with ${missing.size === 1 ? 'it' : 'them'} back, so ${missing.size === 1 ? 'its place isn’t' : 'their places aren’t'} lost.`,
     )
   }

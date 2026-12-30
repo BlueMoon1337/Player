@@ -29,3 +29,27 @@ test('an imported pad with something missing is still there, and so are the othe
     { version: 1, id: 'pad-warm', name: 'Warm', files: c },
   ])
 })
+
+test("a library folder that's gone isn't made again, and says so", async () => {
+  const lib = new Library(root)
+  await lib.load()
+  const song = { version: 1, id: 'song-1', title: 'One', key: 'C', bpm: 120, timeSig: [4, 4], clickOffset: 0, duration: 10, sections: [], stems: [] }
+  const saves = () => [
+    lib.saveState({ setlists: [], currentSetlist: 'a', hiddenDemos: [] }),
+    lib.saveSectionTimes({ version: 1, entries: [] }),
+    lib.saveSong(song as unknown as Parameters<Library['saveSong']>[0]),
+    lib.deleteSong('song-1'),
+  ]
+  // (The song has no folder of its own: only the library's own files can be saved.)
+  assert.deepEqual((await Promise.allSettled(saves())).map((r) => (r.status === 'rejected' ? (r.reason as Error).message : 'saved')), ['saved', 'saved', 'its folder is gone', 'saved'])
+  assert.deepEqual(fs.readdirSync(root).sort(), ['Section Times.json', 'Songs', 'library.json'])
+
+  fs.renameSync(root, `${root}-away`)
+  try {
+    for (const r of await Promise.allSettled(saves())) assert.match(r.status === 'rejected' ? (r.reason as Error).message : 'saved', /library folder can’t be reached/)
+    assert.equal(fs.existsSync(root), false)
+  } finally {
+    fs.renameSync(`${root}-away`, root)
+  }
+  assert.ok((await Promise.allSettled(saves())).slice(0, 2).every((r) => r.status === 'fulfilled'))
+})

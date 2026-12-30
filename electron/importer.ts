@@ -56,6 +56,7 @@ function readAbleton(data: Buffer, sourceName?: string): AbletonSong | null {
 
 async function newSongFolder(lib: Library) {
   const songId = newSongId()
+  await lib.reach()
   await fs.mkdir(lib.songDir(songId), { recursive: true })
   return songId
 }

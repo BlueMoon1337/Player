@@ -14,6 +14,7 @@ type Failed = { name: string; reason: string }
 
 async function newPad(lib: Library, name: string) {
   const id = newPadId()
+  await lib.reach()
   await fs.mkdir(lib.padDir(id), { recursive: true })
   return { version: 1, id, name: name.slice(0, 80), files: [] } as PadRecord
 }
