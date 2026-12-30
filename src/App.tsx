@@ -191,6 +191,9 @@ export default function App() {
   const [padSound, setPadSoundState] = useState(initial.padSound)
   /** The chosen pad when it isn't there this time (its files are still in iCloud, say): it stays the choice for the next. */
   const [missingPad, setMissingPad] = useState<string | null>(null)
+  /** The pad chosen last, there or not (a ref: the library may open long after Player). */
+  const padChoice = useRef(padSound)
+  padChoice.current = missingPad ?? padSound
   /** The pad comes on, in the song's key, when a song starts. */
   const [autoPad, setAutoPad] = useState(initial.autoPad)
   const [importedPads, setImportedPadsState] = useState<ImportedPad[]>([])
@@ -296,7 +299,7 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ jumpMode, fadeSeconds, link, padSound: missingPad ?? padSound, autoPad }))
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ jumpMode, fadeSeconds, link, padSound: padChoice.current, autoPad }))
     } catch {
       /* storage unavailable */
     }
@@ -312,17 +315,18 @@ export default function App() {
   const padKnown = (id: string) => PAD_SOUNDS.some((s) => s.id === id) || importedPadsRef.current.some((x) => x.id === id)
   const importedPadsRef = useRef<ImportedPad[]>([])
 
-  // Imported pads: on desktop, the ones saved in the library folder, once that's open. The saved
-  // choice of sound applies once they're known (it may be one of them).
+  // Imported pads: on desktop, the ones saved in the library folder, once that's open. The choice
+  // of sound (the saved one, or what was chosen since) applies once they're known: it may be one of them.
   useEffect(() => {
     pad.onError = (text) => setNotice({ kind: 'warn', text })
     if (!lib.ready) return
     const apply = (pads: ImportedPad[]) => {
       pad.setImported(pads)
       setImportedPads(pads)
-      const known = padKnown(initial.padSound)
-      setPadSound(known ? initial.padSound : PAD_SOUNDS[0].id)
-      if (!known) setMissingPad(initial.padSound)
+      const chosen = padChoice.current
+      const known = padKnown(chosen)
+      setPadSound(known ? chosen : PAD_SOUNDS[0].id)
+      if (!known) setMissingPad(chosen)
     }
     if (!desktop) return apply([])
     desktop.pads

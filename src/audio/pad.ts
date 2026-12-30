@@ -84,17 +84,28 @@ export class PadPlayer {
   setSound(id: string) {
     if (id === this.sound) return
     this.sound = id
-    if (this.on) {
-      this.stopVoice()
-      this.voice = this.startVoice(this.key)
-    }
+    this.crossfade()
   }
 
-  /** The imported pads on offer. If the one playing is gone, the pad goes back to the first built-in sound. */
+  /**
+   * The imported pads on offer. If the one playing is gone, the pad goes back to the first built-in
+   * sound. One chosen before it was known (the library opened late) takes over from the built-in
+   * sound that played for it.
+   */
   setImported(pads: ImportedPad[]) {
+    const had = this.imported.has(this.sound)
     this.imported = new Map(pads.map((p) => [p.id, p]))
     for (const k of [...this.buffers.keys()]) if (!this.imported.has(k.split('/')[0])) this.buffers.delete(k)
-    if (!PAD_SOUNDS.some((s) => s.id === this.sound) && !this.imported.has(this.sound)) this.setSound(PAD_SOUNDS[0].id)
+    const has = this.imported.has(this.sound)
+    if (!has && !PAD_SOUNDS.some((s) => s.id === this.sound)) this.setSound(PAD_SOUNDS[0].id)
+    else if (has && !had) this.crossfade()
+  }
+
+  /** From what's playing, if the pad is on, to the sound and key it has now. */
+  private crossfade() {
+    if (!this.on) return
+    this.stopVoice()
+    this.voice = this.startVoice(this.key)
   }
 
   /** An imported pad's WAV, decoded (the last few are kept). */
@@ -242,10 +253,7 @@ export class PadPlayer {
   setKey(key: string) {
     if (key === this.key) return
     this.key = key
-    if (this.on) {
-      this.stopVoice()
-      this.voice = this.startVoice(key)
-    }
+    this.crossfade()
   }
 
   setVolume(v: number) {
