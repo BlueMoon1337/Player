@@ -30,7 +30,7 @@ function start() {
 }
 
 /** What Player knows of Lumen on the network (desktop; null until asked, and in the web version). */
-export function useLumenState(): LumenState | null {
+function useLumenState(): LumenState | null {
   start()
   return useSyncExternalStore(
     (fn) => {
@@ -83,8 +83,20 @@ export async function pairWithLumen(): Promise<boolean> {
 }
 let pairing = false
 
-/** How many boxes are showing: Lumen is looked for while any is. */
+/** How many places show what's known of Lumen: it's looked for while any does. */
 let showing = 0
+
+/** What Player knows of Lumen, looked for on the network while this shows (unless `on` is false). */
+export function useLumen(on: boolean): LumenState | null {
+  useEffect(() => {
+    if (!on || !desktop) return
+    if (showing++ === 0) desktop.lumen.setLooking(true)
+    return () => {
+      if (--showing === 0) desktop?.lumen.setLooking(false)
+    }
+  }, [on])
+  return useLumenState()
+}
 
 const TITLES: Record<LumenWhat, string> = { 'random-countdown': 'Random Countdown', 'fade-music': 'Fade Out Music', outro: 'Outro' }
 
@@ -129,18 +141,10 @@ function status(s: LumenState | null, what: LumenWhat, seconds: number): { text:
 
 export function LumenBox({ what, seconds = 4 }: { what: LumenWhat; seconds?: number }) {
   const settings = useSettings()
-  const s = useLumenState()
   const on = !!desktop && settings.lumenBoxes
+  const s = useLumen(on)
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    if (!on) return
-    if (showing++ === 0) desktop!.lumen.setLooking(true)
-    return () => {
-      if (--showing === 0) desktop!.lumen.setLooking(false)
-    }
-  }, [on])
 
   useEffect(() => {
     if (!result) return

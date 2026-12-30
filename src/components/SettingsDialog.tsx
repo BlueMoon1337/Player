@@ -7,7 +7,7 @@ import { useAudioDevices } from './Panels'
 import { BusesTab, SectionsTab, TracksTab } from './RoutingTabs'
 import { confirmDialog, isMenuOpen } from './Ask'
 import { modelName, pickConsoleStrips, targetLabel, useConsoleState } from './ConsoleFaders'
-import { pairWithLumen, useLumenState } from './LumenBoxes'
+import { pairWithLumen, useLumen } from './LumenBoxes'
 
 export type SettingsTab = 'general' | 'tracks' | 'buses' | 'sections' | 'console' | 'about'
 
@@ -162,8 +162,9 @@ function seenAgo(at: number) {
  */
 function LumenColumn() {
   const settings = useSettings()
-  const s = useLumenState()
   const on = settings.lumenBoxes
+  // (Looked for from here as well: the boxes aren't there while the song list is hidden.)
+  const s = useLumen(on)
   const l = s?.lumen
   const found = !on
     ? 'Hidden: Player doesn’t look for Lumen on the network.'
