@@ -478,7 +478,11 @@ export default function App() {
 
   // Load the library (from the library folder on desktop) and its setlists.
   useEffect(() => {
-    onReadError((text) => setNotice({ kind: 'error', text }))
+    let unread = false
+    onReadError((text) => {
+      unread = true
+      setNotice({ kind: 'error', text })
+    })
     onSectionTimesError((text) => setNotice({ kind: 'error', text }))
     onSaving(({ saved, text }) => setNotice({ kind: saved ? 'info' : 'error', text }))
     // Its folder can be out of reach (on a drive that isn't plugged in, or macOS was told not to let
@@ -488,7 +492,7 @@ export default function App() {
     const open = (tries: number) =>
       loadLibrary().then(
         () => {
-          if (tries) setNotice({ kind: 'info', text: 'The song library is open.' })
+          if (tries && !unread) setNotice({ kind: 'info', text: 'The song library is open.' })
           void loadSectionTimes()
         },
         (e: Error) => {
