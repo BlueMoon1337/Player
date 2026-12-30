@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { playedLength } from '../audio/arrangement'
-import { KEYS, type Song, formatTime, keyRoot } from '../audio/types'
+import { KEYS, type Song, formatTime, fullName, keyRoot } from '../audio/types'
 import { desktop } from '../platform'
 import {
   addToSetlist,
@@ -451,8 +451,8 @@ export function SetlistsMenu({ currentSongId, playing, onLoadSong, onImport, onC
                 >
                   {view === 'setlist' && <span className="sl-num">{i + 1}</span>}
                   <Cover src={song.artwork} title={song.title} />
-                  <span className="sl-title">
-                    {song.title}
+                  <span className="sl-title" title={fullName(song)}>
+                    <span className="sl-text">{song.title}</span>
                     {song.artist && <span className="sl-artist">{song.artist}</span>}
                     {song.id === currentSongId && <span className="sl-loaded">{playing ? 'Playing' : 'Loaded'}</span>}
                   </span>

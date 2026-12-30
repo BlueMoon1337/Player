@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useSettings } from '../settings'
-import { type Song, colorOf, formatTime } from '../audio/types'
+import { type Song, colorOf, formatTime, fullName } from '../audio/types'
 import {
   type SectionTimesEntry,
   copyText,
@@ -106,8 +106,8 @@ export function SectionTimesView({ onClose }: { onClose: () => void }) {
               return (
                 <div key={s.id} className="sl-row st-row">
                   <Cover src={s.artwork} title={s.title} />
-                  <span className="sl-title">
-                    {s.title}
+                  <span className="sl-title" title={fullName(s)}>
+                    <span className="sl-text">{s.title}</span>
                     {s.artist && <span className="sl-artist">{s.artist}</span>}
                   </span>
                   <span className="sl-meta">{ok ? `${s.sections.length} sections` : 'No sections yet'}</span>
@@ -144,8 +144,8 @@ export function SectionTimesView({ onClose }: { onClose: () => void }) {
                     }}
                   >
                     <Cover src={song?.artwork} title={e.title} />
-                    <span className="sl-title">
-                      {e.title}
+                    <span className="sl-title" title={fullName(e)}>
+                      <span className="sl-text">{e.title}</span>
                       {e.artist && <span className="sl-artist">{e.artist}</span>}
                       {!song && <span className="st-badge">Not in the library</span>}
                       {changed && <span className="st-badge changed">Song changed</span>}

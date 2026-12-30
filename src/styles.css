@@ -282,6 +282,8 @@ button.t-edit.on {
 .song-card {
   position: relative;
   flex: 0 0 210px;
+  /* A long title makes its card wider, up to here; the rest of it is in the tooltip. */
+  max-width: 420px;
   height: 70px;
   border-radius: 8px;
 }
@@ -1908,10 +1910,17 @@ button.link {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
   font-weight: 600;
 }
+/* In a row too narrow for all of it, the artist gives way first (it only has what the title leaves),
+   then the title. "Loaded" always shows. */
+.sl-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .sl-artist {
+  flex: 1 1 0;
+  max-width: max-content;
   font-weight: 400;
   color: var(--muted);
   overflow: hidden;
@@ -1927,6 +1936,7 @@ button.link {
   background: var(--panel-2);
 }
 .sl-loaded {
+  flex: none;
   font-size: 10px;
   font-weight: 700;
   padding: 1px 6px;

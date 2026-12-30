@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { Song } from '../audio/types'
+import { type Song, fullName } from '../audio/types'
 import type { SongEnd, SongEndSetting } from '../platform/types'
 import { SONG_DRAG } from '../library/store'
 import { type MenuEntry, showContextMenu } from './Ask'
@@ -303,7 +303,7 @@ export function Setlist(p: Props) {
                   </button>
                 )}
               </div>
-              <button className="ecard-title" onClick={() => onSelect(s.id, i)} title={s.artist ? `${s.title} — ${s.artist}` : s.title}>
+              <button className="ecard-title" onClick={() => onSelect(s.id, i)} title={fullName(s)}>
                 {i === p.currentIndex && (
                   <svg className={`ecard-playing ${p.playing ? 'on' : ''}`} viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M7 5v14l11-7z" />
@@ -349,7 +349,7 @@ export function Setlist(p: Props) {
           className={`song-card ${i === p.currentIndex ? 'active' : ''} ${dropClass(i)}`}
           onContextMenu={(e) => showContextMenu(e, menu(s, i))}
         >
-          <button className="song-card-main" onClick={() => onSelect(s.id, i)} title={s.artist ? `${s.title} — ${s.artist}` : s.title}>
+          <button className="song-card-main" onClick={() => onSelect(s.id, i)} title={fullName(s)}>
             <img src={s.artwork} alt="" onError={coverFallback(s.title)} />
             <div className="song-card-text">
               <div className="song-card-title">{s.title}</div>

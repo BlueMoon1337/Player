@@ -278,6 +278,11 @@ export function sectionAbbrev(name: string): string {
   return first ? first.toUpperCase() + second.toLowerCase() : '?'
 }
 
+/** A song's whole name, as tooltips show it: “Title — Artist”. */
+export function fullName(song: { title: string; artist?: string }): string {
+  return song.artist ? `${song.title} — ${song.artist}` : song.title
+}
+
 export function formatTime(sec: number): string {
   if (!isFinite(sec) || sec < 0) sec = 0
   const m = Math.floor(sec / 60)
