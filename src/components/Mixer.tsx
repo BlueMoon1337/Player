@@ -464,7 +464,7 @@ export function Mixer(p: Props) {
               : { label: 'Mute for the Guide Track', onClick: () => engine.setCuesOverGuide(false) }
             : { label: s.mute ? 'Unmute' : 'Mute', onClick: () => set({ mute: !s.mute }) },
           { label: s.solo ? 'Unsolo' : 'Solo', onClick: () => set({ solo: !s.solo }) },
-          { label: 'Reset Volume', onClick: () => set({ volume: 0.75 }) },
+          { label: 'Reset Volume', onClick: () => engine.resetVolume(c.id) },
           ...(c.group === 'stem' ? (['separator', ...trackMenu(c.name, c.busGroup), busColorEntry(c.busGroup ?? 'aux')] as MenuEntry[]) : []),
           ...(c.id === 'click' ? (['separator', ...outputMenu('click', c.output)] as MenuEntry[]) : []),
           ...(c.group === 'stem' || c.id === 'click' || c.id === 'cues' ? (['separator', sideMenu(sideKey(c), usualFor(c))] as MenuEntry[]) : []),

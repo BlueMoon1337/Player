@@ -102,7 +102,6 @@ function decodeTimeSig(code: number): [number, number] | null {
   return num >= 1 && num <= 32 && [2, 4, 8, 16].includes(den) ? [num, den] : null
 }
 
-/** `fallbackBpm` (e.g. from the download's name) is used when the set's own tempo can't be read. */
 /** Tempo breakpoints in an automation's events; the event at the far-negative time is the start value. */
 function tempoPoints(xml: string): TempoPoint[] {
   return [...xml.matchAll(/<FloatEvent[^>]*\bTime="([-\d.eE+]+)"[^>]*\bValue="([-\d.eE+]+)"/g)]
@@ -111,6 +110,7 @@ function tempoPoints(xml: string): TempoPoint[] {
     .sort((a, b) => a.beat - b.beat)
 }
 
+/** `fallbackBpm` (e.g. from the download's name) is used when the set's own tempo can't be read. */
 export function parseAbleton(xml: string, fallbackBpm?: number | null): AbletonSong {
   // Every track's mixer has a Tempo; only the master's (Live 12: main) is the song's.
   const master = /<(MasterTrack|MainTrack)\b[^>]*>([\s\S]*?)<\/\1>/.exec(xml)?.[2] ?? ''

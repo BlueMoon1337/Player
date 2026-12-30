@@ -351,7 +351,7 @@ function ConsoleTab() {
   )
 }
 
-/** Settings, laid out like Playback's: General, Tracks, Buses, Console and About. */
+/** Settings, laid out like Playback's: General, Tracks, Buses, Sections, Connections and About. */
 export function SettingsDialog(p: Props) {
   const s = useSettings()
   const { tab, setTab } = p

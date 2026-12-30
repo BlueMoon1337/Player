@@ -730,7 +730,7 @@ export class Engine {
       analyser,
       settings: {
         ...DEFAULT_SETTINGS,
-        volume: fromSong ? this.defaultVolume : DEFAULT_SETTINGS.volume,
+        volume: this.startVolume({ fromSong }),
         // A song's original mix (a KeyFinder export's Reference) would double the stems: it starts muted.
         mute: reference,
         ...saved,
@@ -821,15 +821,24 @@ export class Engine {
     this.emit()
   }
 
+  /** Where a fader starts: Settings ▸ Fader Default Level 80% is for a song's tracks (its own Click Track too). */
+  private startVolume(ch: { fromSong: boolean }) {
+    return ch.fromSong ? this.defaultVolume : DEFAULT_SETTINGS.volume
+  }
+
+  /** Puts one fader back at its default level. */
+  resetVolume(id: string) {
+    const ch = this.channels.get(id)
+    if (ch) this.setChannel(id, { volume: this.startVolume(ch) })
+  }
+
   /**
    * Puts the faders back at their default level, mutes left as they are: the loaded song's tracks
    * and the click's ('tracks', the Mixer), or the buses and the Click bus ('buses').
    */
   resetVolumes(which: 'tracks' | 'buses') {
     if (which === 'tracks') {
-      for (const ch of this.channels.values()) {
-        ch.settings = { ...ch.settings, volume: ch.fromSong && ch.group === 'stem' ? this.defaultVolume : DEFAULT_SETTINGS.volume }
-      }
+      for (const ch of this.channels.values()) ch.settings = { ...ch.settings, volume: this.startVolume(ch) }
     } else {
       for (const [id, g] of this.groups) this.groups.set(id, { ...g, volume: DEFAULT_SETTINGS.volume })
       this.clickBus.settings = { ...this.clickBus.settings, volume: DEFAULT_SETTINGS.volume }
