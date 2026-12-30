@@ -243,18 +243,24 @@ export function timesToOffer(song: Song): SectionTimesEntry | undefined {
 
 /** One line per section: "00:12:345 Verse 1". */
 export function sectionsToText(sections: SavedSection[]): string {
-  return sections.map((s) => `${formatStart(s.start)} ${s.name}`).join('\n')
+  return sections.map((s) => `${formatStart(s.start)} ${s.name.replace(/[\r\n]+/g, ' ')}`).join('\n')
 }
 
 /**
- * Reads a pasted list of section times, a line each, time first or last: "00:12:345 Verse 1",
- * "0:12.3 - Verse 1", "Verse 1: 0:12", "1. Chorus 1:05". Lines without a time are skipped.
+ * A line as sectionsToText writes it: all that follows the time is the name ("8 Bars", "John 3:16"),
+ * unless another time written the same way does (where the section ends).
  */
+const OWN_LINE = /^(\d{2,3}:\d{2}:\d{3}) (?!.*\d:\d{2}:\d{3}(?!\d))([\p{L}\p{N}].*)$/u
+
 const CLOCK = /(?<![\d:.])(\d{1,3}:\d{1,2}(?:[:.]\d{1,3})?)(?![\d:])/g
 
 /** A name in quotes, as a spreadsheet's CSV writes it: "Verse 1" → Verse 1. */
 const unquote = (name: string) => name.replace(/^["“”](.*)["“”]$/, '$1').trim()
 
+/**
+ * Reads a pasted list of section times, a line each, time first or last: "00:12:345 Verse 1",
+ * "0:12.3 - Verse 1", "Verse 1: 0:12", "1. Chorus 1:05". Lines without a time are skipped.
+ */
 export function parseSectionsText(text: string): SavedSection[] {
   const time = String.raw`(\d{1,3}:\d{1,2}(?:[:.]\d{1,3})?|\d+(?:\.\d+)?s?)`
   const before = new RegExp(String.raw`^${time}\s*(?:[-–—:|\t,;]\s*|\s+)(.+)$`)
@@ -269,6 +275,11 @@ export function parseSectionsText(text: string): SavedSection[] {
     if (!line) continue
     let t: number | null = null
     let name = ''
+    const own = OWN_LINE.exec(line)
+    if (own && (t = parseStart(own[1])) !== null) {
+      out.push({ name: own[2].slice(0, 60), start: t })
+      continue
+    }
     // A clock time ("0:12", "01:02:345") anywhere in the line is the start, whatever numbers are
     // around it: "1 Intro 0:00" is a numbered list, and "0:45 - 1:10 Chorus" a range from 0:45.
     const clock = [...line.matchAll(CLOCK)]
@@ -276,8 +287,8 @@ export function parseSectionsText(text: string): SavedSection[] {
       t = parseStart(clock[0][1])
       name = line
         .replace(CLOCK, ' ')
-        // Brackets the time was in: "[0:20] Verse 1", "Verse 1 (0:20)".
-        .replace(/[([{]\s*[)\]}]/g, ' ')
+        // Brackets or quotes the time was in: "[0:20] Verse 1", "Verse 1 (0:20)".
+        .replace(/[([{]\s*[)\]}]|["“”]\s*["“”]/g, ' ')
         .replace(/^\s*\d{1,2}[.)]?\s+(?=\S)/, '')
         // Punctuation left on its own where a time was: "Intro - 0:00." → "Intro".
         .replace(/(^|\s)[.,;]+(?=\s|$)/g, ' ')
