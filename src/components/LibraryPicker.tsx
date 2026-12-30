@@ -30,7 +30,8 @@ interface Props {
 
 type Page =
   | { kind: 'home' }
-  | { kind: 'songs'; title: string; artist?: string | null; album?: string | null }
+  /** Every song, or those of one artist or album (as artistOf and albumOf have it). */
+  | { kind: 'songs'; title: string; artist?: string; album?: string }
   | { kind: 'albums' }
   | { kind: 'artists' }
   | { kind: 'song'; id: string }
@@ -64,7 +65,9 @@ function groupBy(songs: Song[], key: (s: Song) => string): Group[] {
   const groups = new Map<string, Song[]>()
   for (const s of songs) {
     const k = key(s)
-    groups.set(k, [...(groups.get(k) ?? []), s])
+    const group = groups.get(k)
+    if (group) group.push(s)
+    else groups.set(k, [s])
   }
   return [...groups].map(([name, list]) => ({ name, songs: list })).sort((a, b) => byName(a.name, b.name))
 }
@@ -169,9 +172,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
       <button
         key={g.name}
         className={`lp-row lp-song ${kind === 'artist' ? 'lp-artist' : ''}`}
-        onClick={() =>
-          go({ kind: 'songs', title: g.name, [kind]: isUnknown(g.name) ? null : g.name })
-        }
+        onClick={() => go({ kind: 'songs', title: g.name, [kind]: g.name })}
       >
         <Cover src={g.songs[0].artwork} title={g.songs[0].title} />
         <span className="lp-text">
@@ -264,9 +265,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
   } else if (page.kind === 'songs') {
     title = page.title
     const list = songs.filter(
-      (s) =>
-        (page.album === undefined || (page.album === null ? !s.album?.trim() : s.album?.trim() === page.album)) &&
-        (page.artist === undefined || (page.artist === null ? !s.artist?.trim() : s.artist?.trim() === page.artist)),
+      (s) => (page.album === undefined || albumOf(s) === page.album) && (page.artist === undefined || artistOf(s) === page.artist),
     )
     body =
       page.album === undefined && page.artist === undefined ? (
