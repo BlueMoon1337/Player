@@ -9,6 +9,8 @@ import { LumenBox } from './LumenBoxes'
 import { coverFallback } from '../audio/synth'
 
 interface Props {
+  /** The library isn't open yet. */
+  opening: boolean
   /** The current setlist's songs, in order. */
   songs: Song[]
   currentId: string | null
@@ -360,7 +362,9 @@ export function Setlist(p: Props) {
         </div>
       ))}
       {songs.length === 0 && (
-        <div className="setlist-empty">This setlist is empty. Open the Setlists menu to add songs, or drag them in.</div>
+        <div className="setlist-empty">
+          {p.opening ? 'Opening the song library…' : 'This setlist is empty. Open the Setlists menu to add songs, or drag them in.'}
+        </div>
       )}
       <LumenBox what="outro" />
       <button

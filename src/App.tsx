@@ -492,6 +492,7 @@ export default function App() {
           void loadSectionTimes()
         },
         (e: Error) => {
+          openError.current = e.message
           if (!tries) setNotice({ kind: 'error', text: `Couldn’t open the song library: ${e.message}. Player keeps trying.` })
           again = window.setTimeout(() => void open(tries + 1), 5000)
         },
@@ -873,8 +874,19 @@ export default function App() {
     else step(-1)
   }, [currentIndex, step])
 
+  /** Why the library couldn't be opened, the last time it was tried. */
+  const openError = useRef<string | null>(null)
+  /** Whether the library is open. What needs it waits until it is (it can be slow to come down from iCloud, or out of reach). */
+  const libraryOpen = () => {
+    const { ready } = getLibrary()
+    const why = openError.current
+    if (!ready) setNotice({ kind: 'warn', text: `The song library isn’t open yet${why ? `: ${why}. Player keeps trying.` : '. Try again in a moment.'}` })
+    return ready
+  }
+
   /** Imports one or more songs: into the library, onto the end of the current setlist, first one loaded. */
   const runImport = useCallback(async (job: (status: (text: string) => void) => Promise<LibraryImport>) => {
+    if (!libraryOpen()) return
     setNotice(null)
     setLoading('Importing…')
     // Room first, as when choosing a song: what's loaded is let go before the new songs are read
@@ -980,6 +992,7 @@ export default function App() {
   /** Import Songs… (audio files and zips; folders too on a Mac) or Import Folder…. */
   const openImport = useCallback(
     (kind: 'files' | 'folders' = 'files') => {
+      if (!libraryOpen()) return
       if (desktop) void desktop.library.pickImport(kind).then(importPaths)
       else webPicker.current?.click()
     },
@@ -1052,7 +1065,7 @@ export default function App() {
     else if (cmd === 'loop') toggleCurrentLoop()
     else if (cmd.startsWith('jump:')) setJumpMode(cmd.slice(5) as JumpMode)
     else if (cmd === 'toggle-setlist') setSetlistOpen((v) => !v)
-    else if (cmd === 'setlists') setSetlistsOpen(true)
+    else if (cmd === 'setlists') setSetlistsOpen(libraryOpen())
     else if (cmd === 'toggle-edit') setEditing(!editing)
     else if (cmd === 'song-settings') {
       if (currentId) openSongSettings(currentId)
@@ -1179,12 +1192,13 @@ export default function App() {
         onEdit={() => setEditing(!editing)}
         onSongSettings={() => currentId && openSongSettings(currentId)}
         setlistsOpen={setlistsOpen}
-        onSetlists={() => setSetlistsOpen((v) => !v)}
+        onSetlists={() => setSetlistsOpen(!setlistsOpen && libraryOpen())}
         onMore={() => setSettingsTab('general')}
         updateReady={!!updateReady}
       />
       {setlistOpen && (
         <Setlist
+          opening={!lib.ready}
           songs={songs}
           currentId={currentId}
           currentIndex={currentIndex}
@@ -1193,7 +1207,7 @@ export default function App() {
           fadeSeconds={fadeSeconds}
           songEnd={(id) => songEnd(setlist ?? undefined, id)}
           onSongEnd={(id, end) => setlist && setSongEnd(setlist.id, id, end)}
-          onAddSong={(index, anchor) => setAddAt({ index: index ?? songs.length, anchor })}
+          onAddSong={(index, anchor) => libraryOpen() && setAddAt({ index: index ?? songs.length, anchor })}
           onSongSettings={(id) => openSongSettings(id)}
           onSelect={(id, index) => void selectSong(id, 'cue', index)}
           onImport={importFiles}
