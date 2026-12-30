@@ -131,6 +131,7 @@ export async function loadLibrary(): Promise<void> {
     const data = await desktop.library.load()
     root = data.root
     saved = data.state
+    unreadable = data.unreadable ?? []
     const renamed: { from: string; to: string }[] = []
     songs = data.songs.map((rec) => {
       const stems = wholeNames(rec.stems)
@@ -139,9 +140,9 @@ export async function loadLibrary(): Promise<void> {
     })
     if (renamed.length) {
       const called = new Set(songs.flatMap((x) => (x.stemFiles ?? []).map((t) => t.name)))
-      carryToWholeNames(renamed, (name) => called.has(name))
+      // (Songs that can't be read this time may have tracks called that too, theirs still to come.)
+      carryToWholeNames(renamed, (name) => unreadable.length > 0 || called.has(name))
     }
-    unreadable = data.unreadable ?? []
     if (data.stateError) {
       stateUnreadable = true
       readError?.(
