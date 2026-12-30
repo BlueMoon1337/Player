@@ -105,6 +105,16 @@ function repairSong(raw: unknown, folder: string): SongRecord | null {
   }
 }
 
+/** A pad.json as read, put right the same way, so one odd pad can't hide the others. */
+function repairPad(raw: unknown, folder: string): PadRecord | null {
+  const r = raw as Record<string, unknown> | null
+  if (!r || r.version !== 1 || r.id !== folder || !Array.isArray(r.files)) return null
+  const files = (r.files as Record<string, unknown>[])
+    .filter((f) => typeof f?.file === 'string')
+    .map((f) => ({ key: text(f.key) ?? null, file: f.file as string }))
+  return files.length ? { version: 1, id: folder, name: text(r.name)?.trim() || 'Pad', files } : null
+}
+
 /** Reads library.json (version 1 had a single setlist), keeping only well-formed entries. */
 function parseLibraryFile(raw: unknown): LibraryState | null {
   const lib = raw as Record<string, unknown> | null
@@ -211,8 +221,8 @@ export class Library {
     for (const entry of entries) {
       if (!entry.isDirectory() || !ID_RE.test(entry.name)) continue
       try {
-        const rec = JSON.parse(await fs.readFile(path.join(this.padsDir, entry.name, 'pad.json'), 'utf8'))
-        if (rec?.version === 1 && rec.id === entry.name && Array.isArray(rec.files) && rec.files.length) pads.push(rec)
+        const pad = repairPad(JSON.parse(await fs.readFile(path.join(this.padsDir, entry.name, 'pad.json'), 'utf8')), entry.name)
+        if (pad) pads.push(pad)
       } catch {
         // An unfinished import: skip it.
       }
