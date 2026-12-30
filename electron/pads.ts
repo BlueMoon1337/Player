@@ -71,8 +71,10 @@ export async function importPads(lib: Library, paths: string[]) {
     if (!stat) {
       failed.push({ name: path.basename(p), reason: 'file not found' })
     } else if (stat.isDirectory()) {
-      // A folder (e.g. an unzipped pad): its WAVs are one pad.
-      const names = (await fs.readdir(p)).filter((n) => PAD_FILE.test(n) && !isJunk(n)).sort()
+      // A folder (e.g. an unzipped pad): its WAVs are one pad, in a folder inside it if there are none beside that.
+      const wavs = (names: string[]) => names.filter((n) => PAD_FILE.test(n) && !isJunk(n)).sort()
+      let names = wavs(await fs.readdir(p))
+      if (!names.length) names = wavs(await fs.readdir(p, { recursive: true }))
       const pad = await importPadFiles(lib, names.map((n) => path.join(p, n)), failed)
       if (pad) {
         pad.name = path.basename(p)
