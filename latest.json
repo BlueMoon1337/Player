@@ -1,11 +1,11 @@
 {
-  "version": "1.4.35",
-  "notes": "- A long song title ends in \"…\", and \"Loaded\" stays in view beside it\n- \"Color\" is spelled one way everywhere\n- With the library's drive unplugged, messages say so\n- Song Settings closes with Escape from a start time or fade length too\n- Space and the other shortcuts work right after moving a fader\n- Changes to a demo song are still there after a restart\n- A library that opens late still says what couldn't be read in it\n- What needs the song library waits until it's open\n- Copied section times keep the sections' whole names\n- A folder of pads imports as one pad for each folder in it\n- Editing a long song's sections is quicker\n- The song library opens once its folder can be reached\n- Reset Volume goes back to the level a track starts at\n- A pad folder with its WAVs in a folder inside it can be imported\n- Changes made while the library folder is away are saved once it's back\n- Loading a song never waits for ever when the audio reader stops\n- One odd imported pad no longer hides the others\n- Library ▸ Artists and Albums show every song under “Unknown Artist”\n- Settings ▸ Connections finds Lumen while the song list is hidden\n- Spoken cues: one odd section name no longer silences the others\n- Imported tracks keep their whole names, so each goes to its right bus\n- The waveform stays sharp when the window moves to another screen\n- Console Faders: the strips' names come up at once, and none go missing\n- An audio interface unplugged in the middle of a song: the song goes on",
-  "date": "2026-12-30T16:26:02.329Z",
+  "version": "1.4.36",
+  "notes": "- Player builds again: a type error in the new library test\n- Open Folder's message says once, not twice, that the library folder can't be reached\n- Deleting a pad, Show Files and Open Folder say so when the library folder can't be reached\n- Songs that couldn't be read at the first start keep their tracks' bus, name and side\n- A pad chosen before the song library opens stays chosen, and is the one that plays",
+  "date": "2026-12-30T19:29:06.412Z",
   "interface": {
-    "file": "Player-1.4.35-update.zip",
-    "sha512": "2f5aa449e215c25be4716c03bae508cfa0c95d93cacce68d1a0e1334f8993db0201a6ea7274dad8de2a652d5fe30885121991e1a0ae76b47e9c463abf51a533f",
+    "file": "Player-1.4.36-update.zip",
+    "sha512": "4dc4d595bfdd7a9efa49518879aba9b1d680ad02ff477bddbf928ab7004961bae5f339948b11c19934cf4d7743eb061c95cdf75b7c4d592d6339d40e50a67c84",
     "electron": "44.7.0",
-    "signature": "5a+D2GlX/W+dFU4FCwtFwuDOGFScj18TclDjuUOW9w+TGttFNW6TY44N/3pmhDu2LzS+9MT2BQYCZsuUxoHdCA=="
+    "signature": "bvOwRoDdno6DD31rzYnSga2iZFqeJ4oDjraatfn9sz3y4p1tOPw1pOSmav+0e1z6DmcdwlDuHYM9PRkdMeQnBQ=="
   }
 }
