@@ -239,7 +239,7 @@ export function withoutEntry(table: Record<string, string>, name: string): Recor
 
 /** Names Playback doesn't list, by what they usually mean (MultiTracks' and others' shorthand). */
 const GUESSES: [RegExp, BusId][] = [
-  [/click/, 'click'],
+  [/click|\bclk\b|\bmetro(nome)?\b/, 'click'],
   [/guide|\bcues?\b|^md\b/, 'guide'],
   // "Guide" in other languages: Spanish and Portuguese (Guía, Guia, Voz Guía), Italian, Dutch,
   // Romanian, Tagalog, Indonesian / Malay, Swahili, Polish, German (Ansagen, Leitstimme), Russian,
@@ -249,17 +249,22 @@ const GUESSES: [RegExp, BusId][] = [
     'guide',
   ],
   [/\bfx\b|\bsfx\b|riser|sweep|impact/, 'fx'],
-  [/\b(ag|ags|acoustic|ac gtr|nylon)\b/, 'ag'],
+  // A bass guitar is a bass, a bass drum a drum, and a 12-string a guitar.
+  [/\bbass (drum|kick)\b/, 'drums'],
+  [/\bbass (guitar|gtr)\b|\b(acoustic|electric|elec|fretless|e) bass\b/, 'bass'],
+  [/\b(ag|ags|acoustic|ac gtr|nylon)\b|^(?!.*\belec).*\b12 ?str(ing)?s?\b/, 'ag'],
   [/\b(eg|egs|egtr|electric|e gtr|gtr|gtrs|guitar|guitars)\b/, 'eg'],
-  [/\b(bgv|bgvs|bv|bvs|vox|vocal|vocals|voc|choir|harmony|harmonies|lead|lv|alto|tenor|soprano)\b/, 'vocals'],
+  [/\b(bgv|bgvs|bv|bvs|vox|vocal|vocals|voc|choir|harmony|harmonies|lv|alto|tenor|soprano)\b/, 'vocals'],
   [/\b(bass|sub|808)\b/, 'bass'],
   [/\b(piano|pno|grand)\b/, 'piano'],
-  [/\b(keys|key|kys|synth|synths|pad|pads|organ|rhodes|wurli|arp|arps|ep|b3)\b/, 'keys'],
+  [/\b(keys|key|kys|keyboards?|synth|synths|pad|pads|organ|hammond|rhodes|wurli|wurlitzer|moog|arp|arps|ep|b3)\b/, 'keys'],
   [/\b(loop|loops|lp|program|programming|prog|beat|beats|electronic|sequence|seq)\b/, 'loops'],
   [/\b(perc|percs|percussion|shaker|tamb|tambourine|conga|congas|bongo|bongos|cajon|timp|timpani|claps?)\b/, 'percussion'],
   [/\b(drum|drums|dr|kit|kick|kik|snare|snr|hat|hats|hh|hihat|tom|toms|oh|overheads?|cymbals?|room)\b/, 'drums'],
   [/\b(string|strings|str|violin|violins|viola|cello|celli|orch|orchestra)\b/, 'strings'],
   [/\b(horn|horns|brass|sax|trumpet|tpt|trombone|tbn|tuba)\b/, 'horns'],
+  // "Lead" by itself is the lead vocal's; "Lead Synth" and "Lead Guitar" are found above.
+  [/\blead\b/, 'vocals'],
 ]
 
 /** The bus Playback would give a track by its name alone. */
@@ -268,12 +273,14 @@ export function defaultTrackBus(name: string): BusId {
   const exact = DEFAULT_BY_NAME.get(k)
   if (exact) return exact
   // "Keys 11", "Drums (Studio)": as their plain name would go.
-  const plain = k.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/[\s_-]*\d+$/, '').trim()
+  const numbered = k.replace(/\s*\([^)]*\)\s*/g, ' ').trim()
+  const plain = numbered.replace(/[\s_-]*\d+$/, '').trim()
   const known = DEFAULT_BY_NAME.get(plain)
   if (known) return known
   if (isReferenceName(name)) return DEFAULT_BY_NAME.get('original song (reference)')!
-  const words = plain.replace(/[_\-.]+/g, ' ')
-  return GUESSES.find(([re]) => re.test(words))?.[1] ?? 'aux'
+  // (With its number too: "B3" is an organ and "808" a bass, not a third "B".)
+  const words = [plain, numbered].map((n) => n.replace(/[_\-.]+/g, ' '))
+  return GUESSES.find(([re]) => words.some((w) => re.test(w)))?.[1] ?? 'aux'
 }
 
 /**

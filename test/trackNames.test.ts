@@ -31,6 +31,33 @@ test("every track Playback names goes to its own bus, by its file's name", () =>
   ]) assert.equal(defaultTrackBus(name), TRACK_DEFAULTS.find((t) => t.name === name)?.bus ?? bus, name)
 })
 
+test("a name Playback doesn't list goes where it belongs, not where one of its words would", () => {
+  for (const [name, bus] of [
+    ['Bass Guitar', 'bass'],
+    ['Acoustic Bass', 'bass'],
+    ['E Bass', 'bass'],
+    ['808', 'bass'],
+    ['Bass Drum', 'drums'],
+    ['Bass Synth', 'bass'],
+    ['Lead', 'vocals'],
+    ['Lead Vox 2', 'vocals'],
+    ['Lead Synth', 'keys'],
+    ['Lead Guitar', 'eg'],
+    ['12 String', 'ag'],
+    ['12-String Acoustic', 'ag'],
+    ['Electric 12 String', 'eg'],
+    ['Strings 12', 'strings'],
+    ['B3', 'keys'],
+    ['Hammond', 'keys'],
+    ['Keyboard 2', 'keys'],
+    ['Metronome', 'click'],
+    ['01 Click', 'click'],
+    // What's in brackets says nothing about where it goes.
+    ['Shaker 2 (Guide Mix)', 'percussion'],
+    ['Kazoo', 'aux'],
+  ]) assert.equal(defaultTrackBus(name), bus, name)
+})
+
 const track = (name: string, file = `${name}.wav`, id = file) => ({ id, name, file })
 
 test('names cut to twelve letters are put right from the files', () => {
