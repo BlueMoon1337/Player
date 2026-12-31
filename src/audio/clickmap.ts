@@ -21,63 +21,125 @@ interface Click {
   amp: number
 }
 
-/** Each click: where it starts, how high it is (zero crossings) and how loud. */
+/** Each click: where it starts, how high it is and how loud. */
 function findClicks(data: Float32Array, sr: number): Click[] {
+  // The level every 5 ms: a click is a jump in it, so one that rings on (a beep, a cowbell) is still one.
+  const hop = Math.round(sr * 0.005)
+  const level = new Float32Array(Math.ceil(data.length / hop))
   let peak = 0
-  for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]))
+  for (let k = 0, i = 0; k < level.length; k++) {
+    let top = 0
+    for (const end = Math.min(data.length, i + hop); i < end; i++) if (Math.abs(data[i]) > top) top = Math.abs(data[i])
+    level[k] = top
+    if (top > peak) peak = top
+  }
   if (peak < 1e-3) return []
   const threshold = peak * 0.2
-  const quiet = Math.round(sr * 0.07) // no two clicks closer than 70 ms (an 850 BPM ceiling)
-  const win = Math.round(sr * 0.012)
+  const quiet = 14 // no two clicks closer than 70 ms (an 850 BPM ceiling)
+  const win = Math.round(sr * 0.03)
+  const step = Math.max(1, Math.round(sr / 12000))
   const clicks: Click[] = []
   let last = -quiet
-  for (let i = 0; i < data.length; i++) {
-    if (Math.abs(data[i]) < threshold || i - last < quiet) continue
-    last = i
-    let crossings = 0
-    let amp = 0
-    const end = Math.min(data.length - 1, i + win)
-    for (let k = i; k < end; k++) {
-      amp = Math.max(amp, Math.abs(data[k]))
-      if (data[k] >= 0 !== data[k + 1] >= 0) crossings++
+  for (let k = 0; k < level.length; k++) {
+    // Compared with the 20 ms before it, whose level goes up and down where two tones beat. (Not
+    // with the last 5 ms: the click may have started in them.)
+    const before = Math.max(level[k - 2] ?? 0, level[k - 3] ?? 0, level[k - 4] ?? 0, level[k - 5] ?? 0)
+    if (level[k] < threshold || level[k] < before * 1.5 || k - last < quiet) continue
+    last = k
+    const over = Math.max(threshold, before * 1.5)
+    let from = k * hop
+    while (Math.abs(data[from]) < over) from++
+    const end = Math.min(data.length, from + win)
+    // Both by its energy, and the pitch without the treble: peaks and zero crossings differ from one
+    // noisy click to the next, and an MP3's treble from one click to another that was the same.
+    let energy = 0
+    let low = 0
+    let change = 0
+    let previous = 0
+    for (let i = from; i < end; i += step) {
+      let sum = 0
+      for (let j = i; j < i + step && j < end; j++) {
+        sum += data[j]
+        energy += data[j] ** 2
+      }
+      low += sum ** 2
+      change += (sum - previous) ** 2
+      previous = sum
     }
-    clicks.push({ time: i / sr, freq: (crossings / 2) * (sr / (end - i || 1)), amp })
+    const freq = low ? (sr / step / Math.PI) * Math.asin(Math.min(1, Math.sqrt(change / low) / 2)) : 0
+    clicks.push({ time: from / sr, freq, amp: Math.sqrt(energy / (end - from)) })
   }
   return clicks
 }
 
-/** The accented clicks, if the click has two kinds: the fewer of two pitches (or levels) that stand apart. */
-function accents(clicks: Click[]): boolean[] | null {
-  for (const feature of ['freq', 'amp'] as const) {
-    const values = clicks.map((c) => c[feature])
-    const lo = Math.min(...values)
-    const hi = Math.max(...values)
-    if (hi <= 0 || (hi - lo) / hi < 0.12) continue
-    // Two groups split at the widest gap between sorted values.
-    const sorted = [...values].sort((a, b) => a - b)
-    let cut = 0
-    let widest = 0
-    for (let i = 1; i < sorted.length; i++) {
-      if (sorted[i] - sorted[i - 1] > widest) {
-        widest = sorted[i] - sorted[i - 1]
-        cut = (sorted[i] + sorted[i - 1]) / 2
-      }
-    }
-    if (widest / hi < 0.08) continue
-    const high = values.map((v) => v > cut)
-    const highCount = high.filter(Boolean).length
-    const accentHigh = highCount <= clicks.length - highCount
-    const marks = accentHigh ? high : high.map((h) => !h)
-    const count = marks.filter(Boolean).length
-    // Accents are one in two to one in sixteen clicks.
-    if (count >= 2 && count <= clicks.length / 2) return marks
-  }
-  return null
+/**
+ * The clicks that start a bar: the accented ones. A count-in can have every beat accented: that's
+ * bars as long as the first one after it.
+ */
+function downbeatsOf(marks: boolean[]): number[] {
+  const at = marks.flatMap((m, i) => (m ? [i] : []))
+  const first = at.findIndex((n, i) => at[i + 1] - n > 1)
+  if (first < 1) return at
+  const bar = at[first + 1] - at[first]
+  const countIn: number[] = []
+  for (let n = at[first] - bar; n >= at[0]; n -= bar) countIn.unshift(n)
+  return [...countIn, ...at.slice(first)]
 }
 
-const roundBpm = (bpm: number) => {
-  const r = Math.round(bpm * 100) / 100
-  return Math.abs(r - Math.round(r)) < 0.06 ? Math.round(r) : r
+/** Accents are one in two to one in sixteen clicks. */
+const LONGEST_BAR = 16
+
+/**
+ * How many clicks are in bars of a length that's found again; 0 where a quarter of the bars aren't,
+ * as with clicks that differ by chance.
+ */
+function clicksInBars(downbeats: number[]): number {
+  const bars = downbeats.slice(1).map((n, i) => n - downbeats[i])
+  const regular = bars.filter((n) => n > 1 && n <= LONGEST_BAR && (bars.length === 1 || bars.filter((x) => x === n).length > 1))
+  return regular.length < bars.length * 0.75 ? 0 : regular.reduce((sum, n) => sum + n, 0)
+}
+
+/**
+ * The clicks that start a bar, if the click has two kinds: the fewer of two pitches (or levels) that
+ * stand apart, and come round regularly. Where it has more (the bar, the beat, the eighths between),
+ * the rarest.
+ */
+function findDownbeats(clicks: Click[]): number[] | null {
+  let best: { downbeats: number[]; inBars: number; count: number } | null = null
+  for (const feature of ['freq', 'amp'] as const) {
+    const values = clicks.map((c) => c[feature])
+    const hi = Math.max(...values)
+    if (hi <= 0) continue
+    // Two groups split at each of the widest gaps between sorted values.
+    const sorted = [...values].sort((a, b) => a - b)
+    const gaps = sorted
+      .slice(1)
+      .map((v, i) => ({ gap: v - sorted[i], cut: (v + sorted[i]) / 2 }))
+      .filter((g) => g.gap / hi >= 0.08)
+      .sort((a, b) => b.gap - a.gap)
+      .slice(0, 3)
+    for (const { cut } of gaps) {
+      const high = values.map((v) => v > cut)
+      const highCount = high.filter(Boolean).length
+      const marks = highCount <= clicks.length - highCount ? high : high.map((h) => !h)
+      const count = marks.filter(Boolean).length
+      if (count < 2 || count > clicks.length / 2) continue
+      const downbeats = downbeatsOf(marks)
+      const inBars = clicksInBars(downbeats)
+      const more = inBars - (best?.inBars ?? 0)
+      const close = clicks.length * 0.1
+      if (more > close || (inBars && more > -close && count < best!.count)) best = { downbeats, inBars, count }
+    }
+  }
+  return best?.downbeats ?? null
+}
+
+/** A tempo to two decimals, or the whole number it's next to, unless that's 15 ms off by the end of the stretch it was measured on. */
+const roundBpm = (beats: number, seconds: number) => {
+  const bpm = (60 * beats) / seconds
+  const whole = Math.round(bpm)
+  const same = Math.abs(bpm - whole) < 0.06 && Math.abs((60 * beats) / whole - seconds) < 0.015
+  return same ? whole : Math.round(bpm * 100) / 100
 }
 
 /** Steady stretches of the click, as tempo changes: a new tempo where two clicks in a row leave the old one. */
@@ -113,7 +175,7 @@ function tempoChanges(times: number[]): TempoChange[] | null {
   for (const s of segments) {
     const beats = s.to - s.from
     if (beats < 1) continue
-    const bpm = roundBpm((60 * beats) / (times[s.to] - times[s.from]))
+    const bpm = roundBpm(beats, times[s.to] - times[s.from])
     const last = out[out.length - 1]
     if (last && Math.abs(last.bpm - bpm) / bpm < 0.005) continue
     out.push({ start: Math.round(times[s.from] * 1000) / 1000, bpm })
@@ -130,15 +192,14 @@ export function detectClickMap(data: Float32Array, sampleRate: number, beatUnit 
   const times = clicks.map((c) => c.time)
   const tempos = tempoChanges(times)
   if (!tempos) return null
-  const marks = accents(clicks)
+  const downbeats = findDownbeats(clicks)
   const meters: MeterChange[] = []
   let offset = times[0]
-  if (marks) {
-    const downbeats = clicks.map((_, i) => i).filter((i) => marks[i])
+  if (downbeats) {
     offset = times[downbeats[0]]
     for (let k = 0; k + 1 < downbeats.length; k++) {
       const n = downbeats[k + 1] - downbeats[k]
-      if (n < 1 || n > 32) continue
+      if (n < 1 || n > LONGEST_BAR * 2) continue
       const start = Math.round(times[downbeats[k]] * 1000) / 1000
       if (!meters.length || meters[meters.length - 1].timeSig[0] !== n) meters.push({ start, timeSig: [n, beatUnit] })
     }
@@ -174,7 +235,7 @@ export function songTiming(
     const scale = [1, 2, 0.5].find((r) => Math.abs(ratio / r - 1) < 0.03)
     if (!scale) return { clickOffset: map.offset }
     if (scale !== 1) {
-      tempos = tempos.map((t) => ({ start: t.start, bpm: roundBpm(t.bpm / scale) }))
+      tempos = tempos.map((t) => ({ start: t.start, bpm: Math.round((t.bpm / scale) * 100) / 100 }))
       meters = meters
         .map((m) => ({ start: m.start, timeSig: [m.timeSig[0] / scale, m.timeSig[1]] as [number, number] }))
         .filter((m) => Number.isInteger(m.timeSig[0]) && m.timeSig[0] >= 1)
