@@ -21,6 +21,7 @@ import { useFrames } from './frames'
 import { sectionColorItems } from './sectionColorMenu'
 import { LoopForeverIcon, LoopOnceIcon } from './LoopIcons'
 import { isMainPress } from './press'
+import { onDark, textOn } from './readable'
 
 interface Props {
   engine: Engine
@@ -188,9 +189,9 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
       for (const { section: s, start, end } of heardSections(song)) {
         const x0 = x(start)
         const x1 = x(end)
-        g.fillStyle = colorOf(s) + '2a'
+        g.fillStyle = onDark(colorOf(s)) + '2a'
         g.fillRect(x0, 0, x1 - x0, h)
-        g.fillStyle = colorOf(s)
+        g.fillStyle = onDark(colorOf(s))
         g.fillRect(x0, 0, 2, h)
       }
       if (peaks) {
@@ -199,7 +200,7 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
         for (const { section: s, start, end } of heardSections(song)) {
           const x0 = Math.floor(x(start))
           const x1 = Math.ceil(x(end))
-          g.fillStyle = colorOf(s) + 'd0'
+          g.fillStyle = onDark(colorOf(s)) + 'd0'
           for (let px = x0; px < x1; px++) {
             const amp = Math.max(0.5, heights[px] * (h * 0.42))
             g.fillRect(px, mid - amp, 1, amp * 2)
@@ -297,11 +298,12 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
                   <div
                     key={s.id}
                     className={`section-label smap-block ${looping ? 'looping' : ''} ${state.pendingJump?.sectionId === s.id ? 'pending' : ''}`}
-                    style={{ left: `${left}%`, width: `${width}%`, ['--c' as string]: colorOf(s) }}
+                    style={{ left: `${left}%`, width: `${width}%`, ['--c' as string]: onDark(colorOf(s)) }}
                     onContextMenu={(e) => showContextMenu(e, menu)}
                   >
                     <button
                       className="smap-badge"
+                      style={{ color: textOn(onDark(colorOf(s)), 0.72) }}
                       title={`${s.name}: jump here${i < 9 ? ` (${i + 1})` : ''}`}
                       onClick={() => engine.jumpToSection(s.id, jumpMode)}
                     >
@@ -369,7 +371,7 @@ export function Timeline({ engine, state, song, peaks, jumpMode, version, editin
                 <div
                   key={s.id}
                   className={`section-label ${looping ? 'looping' : ''} ${pending ? 'pending' : ''}`}
-                  style={{ left: `${left}%`, width: `${width}%`, ['--c' as string]: colorOf(s) }}
+                  style={{ left: `${left}%`, width: `${width}%`, ['--c' as string]: onDark(colorOf(s)) }}
                 >
                   <button
                     className="section-jump"

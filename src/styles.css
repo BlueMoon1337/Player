@@ -2562,6 +2562,7 @@ button.smap-btn:hover {
   padding: 0 6px;
   border-radius: 999px;
   border: none;
+  /* (72 % is also in Timeline.tsx, which picks the text's colour to go with it.) */
   background: color-mix(in srgb, var(--c) 72%, #111);
   color: #fff;
   font-size: 14px;

@@ -15,6 +15,7 @@ import { formatStart } from '../library/timeText'
 import { confirmDialog } from './Ask'
 import { Cover } from './Cover'
 import { Popover } from './Popover'
+import { textOn } from './readable'
 import { coverFallback } from '../audio/synth'
 
 interface Props {
@@ -446,7 +447,7 @@ export function LibraryPicker({ anchor, setlistName, position, onAdd, onImport, 
         {s.sections.length > 0 && (
           <div className="lp-sections" aria-label="Sections">
             {s.sections.map((sec) => (
-              <span key={sec.id} title={sec.name} style={{ background: colorOf(sec) }}>
+              <span key={sec.id} title={sec.name} style={{ background: colorOf(sec), color: textOn(colorOf(sec)) }}>
                 {sectionAbbrev(sec.name)}
               </span>
             ))}

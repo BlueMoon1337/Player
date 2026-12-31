@@ -11,6 +11,7 @@ import { entryOf, getSettings, setSetting, useSettings, withoutEntry } from '../
 import { Fader } from './Fader'
 import { useFrames } from './frames'
 import { LoopForeverIcon, LoopOnceIcon } from './LoopIcons'
+import { onDark } from './readable'
 import { consoleMenu, targetLabel, targetTag, useConsoleState, x32Db } from './ConsoleFaders'
 import { desktop } from '../platform'
 import type { ConsoleState } from '../platform/types'
@@ -631,7 +632,7 @@ export function Mixer(p: Props) {
           // The Click bus: the click, and any track routed to it (a reference, say), behind its ›.
           <div
             className={`strip-group click-group ${onClickBus.length && openBuses.has('click') ? 'open' : ''}`}
-            style={{ ['--bus-color' as string]: busColor('click', settings.busColors) }}
+            style={{ ['--bus-color' as string]: onDark(busColor('click', settings.busColors)) }}
           >
             {channelStrip(
               clickBus,
@@ -668,7 +669,7 @@ export function Mixer(p: Props) {
                 <div
                   key={g.id}
                   className={`bus-wrap ${open ? 'open' : ''}`}
-                  style={{ ['--bus-color' as string]: busColor(g.id, settings.busColors) }}
+                  style={{ ['--bus-color' as string]: onDark(busColor(g.id, settings.busColors)) }}
                 >
                   <Strip
                     id={`bus:${g.id}`}
@@ -741,7 +742,7 @@ export function Mixer(p: Props) {
             {blocks.map((b) => {
               const name = busName(b.id, settings.busNames)
               return (
-                <div key={b.id} className="bus-block" style={{ ['--bus-color' as string]: busColor(b.id, settings.busColors) }}>
+                <div key={b.id} className="bus-block" style={{ ['--bus-color' as string]: onDark(busColor(b.id, settings.busColors)) }}>
                   <button
                     className="bus-block-head"
                     title={`${name} bus: ${b.tracks.length} track${b.tracks.length === 1 ? '' : 's'}. Click for its color and name.`}
