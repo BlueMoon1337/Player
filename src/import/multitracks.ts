@@ -61,7 +61,12 @@ export function pickFiles(paths: string[]): PickedFiles {
   return { stems, artwork, ableton }
 }
 
-/** Whether a stem is the song's click (MultiTracks calls it "Click Track"). */
+/** Whether a stem is the song's click: "Click Track" (MultiTracks), "01 Click", "Click_Track (72 BPM)", "Metronome". */
 export function isClickStem(name: string): boolean {
-  return /^(click(\s*track)?|metronome)$/i.test(name.replace(/\.[^.]+$/, '').trim())
+  const plain = name
+    .replace(/\.[a-z]\w*$/i, '')
+    .replace(/\([^)]*\)|\[[^\]]*\]|\d+(\.\d+)?\s*bpm/gi, ' ')
+    .replace(/[\s_\-.]+/g, ' ')
+    .replace(/^ ?(\d+ )*|( \d+)* ?$/g, '')
+  return /^(clicks?|clk|metronome|metro)( ?(track|trk|tk))?( (l|r|left|right|mono|stereo))?$/i.test(plain)
 }
