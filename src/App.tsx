@@ -9,6 +9,7 @@ import { AskHost, ContextMenuHost, alertDialog, confirmDelete, isAsking, isMenuO
 import { ConsoleLinkHost, ConsoleWatcher } from './components/ConsoleFaders'
 import { type LowerView, Mixer } from './components/Mixer'
 import { SongSettingsDialog, type SongTab } from './components/Panels'
+import { shortcutKey } from './components/press'
 import { SettingsDialog, type SettingsTab } from './components/SettingsDialog'
 import { Setlist } from './components/Setlist'
 import { LibraryPicker } from './components/LibraryPicker'
@@ -1027,12 +1028,13 @@ export default function App() {
       if (isAsking() || isMenuOpen()) return
       const t = e.target as HTMLElement
       const mod = e.metaKey || e.ctrlKey
+      const key = shortcutKey(e)
       // Undo / redo, also with the Setlists window open, where deleting happens. (The desktop
       // app's Edit menu sends these too.)
-      if (mod && !e.altKey && (e.key.toLowerCase() === 'z' || (e.ctrlKey && e.key.toLowerCase() === 'y'))) {
+      if (mod && !e.altKey && (key === 'z' || (e.ctrlKey && key === 'y'))) {
         if (inTextField(t)) return
         e.preventDefault()
-        void (e.shiftKey || e.key.toLowerCase() === 'y' ? redo() : undo())
+        void (e.shiftKey || key === 'y' ? redo() : undo())
         return
       }
       if (setlistsOpen) return
@@ -1040,7 +1042,7 @@ export default function App() {
       if (inTextField(t) || mod || e.altKey) return
       // A key held down (or a foot pedal held a moment too long) acts once: play, the fade and the
       // loops are toggles, and repeating would undo them again. ← and → may be held to move on.
-      if (e.repeat && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') {
+      if (e.repeat && key !== 'ArrowLeft' && key !== 'ArrowRight') {
         if (e.code === 'Space') e.preventDefault()
         return
       }
@@ -1048,13 +1050,13 @@ export default function App() {
       if (e.code === 'Space') {
         e.preventDefault()
         engine.toggle()
-      } else if (e.key === 'ArrowLeft') onPrev()
-      else if (e.key === 'ArrowRight') step(1)
-      else if (e.key.toLowerCase() === 'f') engine.toggleFade()
-      else if (e.key.toLowerCase() === 'l') toggleCurrentLoop(e.shiftKey ? 'once' : 'forever')
-      else if (/^[1-9]$/.test(e.key) && cur) {
+      } else if (key === 'ArrowLeft') onPrev()
+      else if (key === 'ArrowRight') step(1)
+      else if (key === 'f') engine.toggleFade()
+      else if (key === 'l') toggleCurrentLoop(e.shiftKey ? 'once' : 'forever')
+      else if (/^[1-9]$/.test(key) && cur) {
         // The sections heard, numbered as the timeline shows them.
-        const sec = cur.sections.filter((s) => !s.skip)[Number(e.key) - 1]
+        const sec = cur.sections.filter((s) => !s.skip)[Number(key) - 1]
         if (sec) engine.jumpToSection(sec.id, jumpMode)
       } else return
       ;(document.activeElement as HTMLElement | null)?.blur?.()
