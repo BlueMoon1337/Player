@@ -3,7 +3,8 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { detectClickMap } from '../src/audio/clickmap'
+import { detectClickMap, songTiming } from '../src/audio/clickmap'
+import { barLines } from '../src/audio/grid'
 import { isClickStem } from '../src/import/multitracks'
 
 const SR = 16000
@@ -71,6 +72,41 @@ test('bars and tempos that change are followed', () => {
   let at = 0
   const ones = new Set(long.map((n) => (at += n) - n))
   assert.deepEqual(read(clickTrack(beats(at, 120), (i) => ones.has(i), beep, 0.03))?.bars, [4, 3, 4, 2, 4])
+})
+
+test('bar lines fall on the song’s through a part at another tempo, however short', () => {
+  const songs: [bars: number, bpm: number][][] = [
+    [[4, 72], [40, 84]],
+    [[40, 90], [2, 76]],
+    [[20, 96], [5, 72], [20, 96]],
+    // Half as fast, or less: the first beat of the slower part is no stop.
+    [[30, 140], [6, 66]],
+    [[20, 120], [6, 60], [20, 120]],
+    [[20, 66], [6, 132], [20, 66]],
+  ]
+  for (const parts of songs) {
+    const times: number[] = []
+    let t = 0.3
+    for (const [bars, bpm] of parts) for (let i = 0; i < bars * 4; i++, t += 60 / bpm) times.push(t)
+    const data = clickTrack(times, (i) => i % 4 === 0, beep, 0.03)
+    const found = songTiming(detectClickMap(data, SR)!, null)
+    const lines = barLines({ bpm: found.bpm!, timeSig: found.timeSig!, clickOffset: found.clickOffset, tempos: found.tempos, meters: found.meters, duration: t - 0.01 })
+    const ones = times.filter((_, i) => i % 4 === 0)
+    assert.equal(lines.length, ones.length, JSON.stringify(parts))
+    assert.ok(Math.max(...lines.map((x, i) => Math.abs(x - ones[i]))) < 0.02, JSON.stringify(parts))
+  }
+})
+
+test('a click on 1 and 3 only, or on 1, for some bars leaves the tempo as it is', () => {
+  for (const play of [[0, 2], [0]]) {
+    const all = beats(40 * 4, 120, 0.3)
+    const kept = all.flatMap((t, i) => (i < 64 || i >= 92 || play.includes(i % 4) ? [{ t, i }] : []))
+    assert.deepEqual(read(clickTrack(kept.map((x) => x.t), (k) => kept[k].i % 4 === 0, beep, 0.03)), { bpm: [120], bar1: 0.3, bars: [4] })
+  }
+})
+
+test('two odd clicks in a song are no bars', () => {
+  assert.deepEqual(read(clickTrack(beats(64, 120), (i) => i === 20 || i === 24, beep, 0.03)), { bpm: [120], bar1: 0, bars: [] })
 })
 
 test('one click out of place, or the last one, is no change of tempo', () => {

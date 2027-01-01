@@ -76,36 +76,59 @@ const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floo
 
 /**
  * The clicks of a song that keeps to one beat all through: without what sounds in between (a voice
- * counting in, eighths for a while), and with one for each beat that's missing. Null where more than
- * a few are, as when the tempo changes.
+ * counting in, eighths for a while), and with one for each beat that's missing (under the voice, or
+ * where only 1 and 3 are clicked). Null where it doesn't, or where too many are missing. Without
+ * `accents` to tell eighths from a tempo twice as fast, they're that tempo.
  */
-function onTheBeat(clicks: Click[], beat: number): Click[] | null {
-  /** The click nearest to `t`, if it's within `near` of it. */
-  const at = (t: number, near: number, from: number) => {
+function onTheBeat(clicks: Click[], beat: number, accents: boolean): Click[] | null {
+  const near = beat * 0.025
+  /** The click nearest to `t`, if it's within `far` of it. */
+  const at = (t: number, far: number, from: number) => {
     let best = -1
-    for (let i = from; i < clicks.length && clicks[i].time < t + near; i++) {
-      if (Math.abs(clicks[i].time - t) < Math.abs((clicks[best]?.time ?? t - near) - t)) best = i
+    for (let i = from; i < clicks.length && clicks[i].time < t + far; i++) {
+      if (Math.abs(clicks[i].time - t) < Math.abs((clicks[best]?.time ?? t - far) - t)) best = i
     }
     return best
   }
-  const near = beat * 0.025
-  let i = clicks.findIndex((c, k) => at(c.time + beat, near, k) > 0 && at(c.time + 2 * beat, near, k) > 0)
-  if (i < 0) return null
+  const first = clicks.findIndex((c, k) => at(c.time + beat, near, k) > 0 && at(c.time + 2 * beat, near, k) > 0)
+  if (first < 0) return null
+
+  // A voice seldom has the pitch of the clicks that follow each other on the beat.
+  const pitches = clicks.filter((c, k) => at(c.time + beat, near, k) > 0).map((c) => c.freq)
+  const isClick = clicks.map(({ freq }) => pitches.filter((p) => Math.abs(p - freq) < freq * 0.05).length > pitches.length / 20)
+  // Four clicks in a row with neither whole beats between them nor halves, thirds or quarters keep a
+  // tempo of their own: a slower intro, a ritardando.
+  const fits = (gap: number) => {
+    const n = accents ? Math.max(gap / beat, beat / gap) : gap / beat
+    return Math.abs(n - Math.round(n)) < 0.025
+  }
+  let apart = 0
+  for (let k = 1; k < clicks.length; k++) {
+    apart = isClick[k] && isClick[k - 1] && !fits(clicks[k].time - clicks[k - 1].time) ? apart + 1 : 0
+    if (apart === 3) return null
+  }
+
+  // From the first beat on, also where a voice covered the one after it.
+  let i = first
+  for (let k = first - 1; k >= 0; k--) {
+    const beats = (clicks[first].time - clicks[k].time) / beat
+    if (isClick[k] && Math.abs(beats - Math.round(beats)) < 0.05) i = k
+  }
   const [freq, amp] = [median(clicks.map((c) => c.freq)), median(clicks.map((c) => c.amp))]
   const out = [clicks[i]]
   let found = 1
   /** How many of `out` there are up to the last click found. */
   let heard = 1
   for (let t = clicks[i].time + beat; t < clicks[clicks.length - 1].time + near; t = out[out.length - 1].time + beat) {
-    // A little further away after beats that weren't found: the last click may have been a voice beside it.
-    const k = at(t, near * Math.min(4, 1 + out.length - heard), i + 1)
+    // A little further away after a voice: it may have been taken for a click beside it.
+    const k = at(t, out.length > heard || !isClick[i] ? near * 2 : near, i + 1)
     out.push(k > 0 ? clicks[k] : { time: t, freq, amp })
     if (k < 0) continue
     i = k
     found++
     heard = out.length
   }
-  return found > out.length * 0.8 ? out.slice(0, heard) : null
+  return found > out.length * 0.6 ? out.slice(0, heard) : null
 }
 
 /**
@@ -165,7 +188,7 @@ function findDownbeats(clicks: Click[]): number[] | null {
       const inBars = clicksInBars(downbeats)
       const more = inBars - (best?.inBars ?? 0)
       const close = clicks.length * 0.1
-      if (more > close || (inBars && more > -close && count < best!.count)) best = { downbeats, inBars, count }
+      if (more > close || (best && inBars && more > -close && count < best.count)) best = { downbeats, inBars, count }
     }
   }
   return best?.downbeats ?? null
@@ -174,7 +197,8 @@ function findDownbeats(clicks: Click[]): number[] | null {
 /**
  * Each bar's first click and length. Where a voice covered an accent, or sounded like one, a bar or
  * two come out wrong, and in step again after that (or the song is over): those are like the rest.
- * So is a stop, a whole number of bars without a click.
+ * So is a stop, a whole number of bars without a click. Three bars or more of another length, all
+ * the same, are what they are.
  */
 function barsFrom(downbeats: number[]): { at: number; beats: number }[] {
   const bars = downbeats.slice(1).map((n, i) => ({ at: downbeats[i], beats: n - downbeats[i] }))
@@ -185,7 +209,8 @@ function barsFrom(downbeats: number[]): { at: number; beats: number }[] {
     let end = i
     while (end < bars.length && bars[end].beats !== usual && count(bars[end].beats) * 4 < bars.length) end++
     const total = (bars[end]?.at ?? downbeats[downbeats.length - 1]) - bars[i].at
-    if (end > i && (total <= usual * 2 || end === i + 1) && (total % usual === 0 || end === bars.length)) {
+    const alike = end > i + 2 && bars.slice(i, end).every((b) => b.beats === bars[i].beats)
+    if (end > i && !alike && (total <= usual * 2 || end === i + 1) && (total % usual === 0 || end === bars.length)) {
       for (let done = 0; done < total; done += usual) out.push({ at: bars[i].at + done, beats: usual })
       i = end
     } else out.push(bars[i++])
@@ -216,8 +241,9 @@ function tempoChanges(times: number[]): TempoChange[] | null {
   let ref = gaps[0]
   for (let i = 1; i < gaps.length; i++) {
     const off = (g: number) => (Math.abs(g - ref) / ref > 0.025 ? Math.sign(g - ref) : 0)
-    // A stop in the click (a gap of two beats or more) carries on at the same tempo after it.
-    if (gaps[i] > ref * 1.8) {
+    // A stop in the click (a gap of two beats or more) carries on at the same tempo after it. With
+    // another as long after it, it's the beat of a slower tempo.
+    if (gaps[i] > ref * 1.8 && !(Math.abs(gaps[i + 1] / gaps[i] - 1) < 0.025)) {
       segments.push({ from, to: i })
       from = i + 1
       ref = gaps[i + 1] ?? ref
@@ -248,12 +274,8 @@ function tempoChanges(times: number[]): TempoChange[] | null {
   return out
 }
 
-/** The tempo map a click stem plays, or null when it doesn't sound like a click. */
-export function detectClickMap(data: Float32Array, sampleRate: number, beatUnit = 4): ClickMap | null {
-  const all = findClicks(data, sampleRate)
-  if (all.length < 8) return null
-  const beat = median(all.slice(1).map((c, i) => c.time - all[i].time))
-  const clicks = onTheBeat(all, beat) ?? onTheBeat(all, beat * 2) ?? all
+/** The tempos and bars of clicks that are a beat each, or null when they keep no tempo. */
+function mapOf(clicks: Click[], beatUnit: number): ClickMap | null {
   const times = clicks.map((c) => c.time)
   const tempos = tempoChanges(times)
   if (!tempos) return null
@@ -269,6 +291,28 @@ export function detectClickMap(data: Float32Array, sampleRate: number, beatUnit 
     if (meters.length) meters[0] = { ...meters[0], start: 0 }
   }
   return { offset: Math.round(offset * 1000) / 1000, tempos, meters, clicks: clicks.length }
+}
+
+/** The tempo map a click stem plays, or null when it doesn't sound like a click. */
+export function detectClickMap(data: Float32Array, sampleRate: number, beatUnit = 4): ClickMap | null {
+  const clicks = findClicks(data, sampleRate)
+  if (clicks.length < 8) return null
+  const map = mapOf(clicks, beatUnit)
+  if (map?.tempos.length === 1) return map
+  // Where the tempo seems to change, it may be one beat with something in between: if that's simpler.
+  const changes = (m: ClickMap | null) => (m ? m.tempos.length + m.meters.length : Infinity)
+  const beat = median(clicks.slice(1).map((c, i) => c.time - clicks[i].time))
+  const on = onTheBeat(clicks, beat, !map || map.meters.length > 0)
+  const one = on && mapOf(on, beatUnit)
+  if (!one || changes(one) >= changes(map)) return map
+  // Bars of 6 or 8 where the click goes half as fast for a while: it counts eighths in the rest.
+  const slower = clicks.some((_, i) => i > 2 && [0, 1, 2].every((k) => Math.abs((clicks[i - k].time - clicks[i - k - 1].time) / beat - 2) < 0.05))
+  if (!slower || !one.meters.length || one.meters.some((m) => m.timeSig[0] < 6 || m.timeSig[0] % 2)) return one
+  return {
+    ...one,
+    tempos: one.tempos.map((t) => ({ ...t, bpm: Math.round(t.bpm * 50) / 100 })),
+    meters: one.meters.map((m) => ({ ...m, timeSig: [m.timeSig[0] / 2, beatUnit] })),
+  }
 }
 
 /** A click stem's samples, mixed to one channel. */
