@@ -1,11 +1,11 @@
 {
-  "version": "1.4.36",
-  "notes": "- Player builds again: a type error in the new library test\n- Open Folder's message says once, not twice, that the library folder can't be reached\n- Deleting a pad, Show Files and Open Folder say so when the library folder can't be reached\n- Songs that couldn't be read at the first start keep their tracks' bus, name and side\n- A pad chosen before the song library opens stays chosen, and is the one that plays",
-  "date": "2026-12-30T19:29:06.412Z",
+  "version": "1.4.37",
+  "notes": "- Bar lines stay right where the click drops to half speed, or plays eighths or only beats 1 and 3 for a while\n- A click track with a voice in it, or eighths for part of the song, gives the right tempo and bars\n- The number, F and L keys work on keyboards for any language, and times can be typed with a comma\n- Section and bus names stay readable in any color, also black and white\n- A song's tempo and bars are read from any kind of click, also a long beep, a cowbell or a shaker\n- Bass Guitar goes to Bass, Bass Drum to Drums, Lead Synth to Keys and 12 String to Acoustic Guitar\n- A click track called “01 Click” or “Click_Track” is used as the song's click",
+  "date": "2027-01-01T00:37:56.879Z",
   "interface": {
-    "file": "Player-1.4.36-update.zip",
-    "sha512": "4dc4d595bfdd7a9efa49518879aba9b1d680ad02ff477bddbf928ab7004961bae5f339948b11c19934cf4d7743eb061c95cdf75b7c4d592d6339d40e50a67c84",
+    "file": "Player-1.4.37-update.zip",
+    "sha512": "e8eaa12a25f5598c3f152a72b8a159f4bc884bed0b08a954dafcd324d5e5be4aef2df8e43bc86f674ad9fe9c453e24230b7774b2a45f4c999564d62e7dac728d",
     "electron": "44.7.0",
-    "signature": "bvOwRoDdno6DD31rzYnSga2iZFqeJ4oDjraatfn9sz3y4p1tOPw1pOSmav+0e1z6DmcdwlDuHYM9PRkdMeQnBQ=="
+    "signature": "HyGXq7HDEzE5dz1rOZ6QLWumGMpz5XWOxtq0ifhFAAc985d/eMqNXXoSIkRW3spn4roIkkEXGcVgacggucFVAg=="
   }
 }
