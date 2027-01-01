@@ -65,7 +65,52 @@ test('bars and tempos that change are followed', () => {
   const starts = new Set([0, 4, 8, 12, 16, 20, 23, 26, 29, 32, 36, 40, 44, 48])
   assert.deepEqual(read(clickTrack(beats(52, 120), (i) => starts.has(i), beep, 0.03))?.bars, [4, 3, 4])
   const first = beats(33, 80)
-  assert.deepEqual(read(clickTrack([...first, ...beats(32, 104, first[32]).slice(1)], (i) => i % 4 === 0, beep, 0.03)), { bpm: [80, 104], bar1: 0, bars: [4] })
+  for (const bpm of [104, 66]) assert.deepEqual(read(clickTrack([...first, ...beats(32, bpm, first[32]).slice(1)], (i) => i % 4 === 0, beep, 0.03)), { bpm: [80, bpm], bar1: 0, bars: [4] })
+  // A few bars of 3 in a long song in 4, and one of 2.
+  const long = [...Array(20).fill(4), 3, 3, 3, 3, ...Array(20).fill(4), 2, ...Array(20).fill(4)] as number[]
+  let at = 0
+  const ones = new Set(long.map((n) => (at += n) - n))
+  assert.deepEqual(read(clickTrack(beats(at, 120), (i) => ones.has(i), beep, 0.03))?.bars, [4, 3, 4, 2, 4])
+})
+
+test('one click out of place, or the last one, is no change of tempo', () => {
+  const first = beats(33, 120)
+  const times = [...first, ...beats(32, 90, first[32]).slice(1)]
+  times[12] += 0.02
+  times[50] -= 0.025
+  times[times.length - 1] += 0.06
+  assert.deepEqual(read(clickTrack(times, (i) => i % 4 === 0, beep, 0.03)), { bpm: [120, 90], bar1: 0, bars: [4] })
+})
+
+test('a voice in the click track changes nothing', () => {
+  const accented = (i: number) => i % 4 === 0
+  for (const bpm of [66, 84, 120]) {
+    const times = beats(96, bpm, 0.4)
+    const data = clickTrack(times, accented, beep, 0.03)
+    const say = (at: number, long: number, pitch: number) => {
+      const from = Math.round(at * SR)
+      for (let k = 0; k < long * SR && from + k < data.length; k++) data[from + k] += 0.65 * Math.sin((Math.PI * k) / (long * SR)) * Math.sin((2 * Math.PI * pitch * k) / SR)
+    }
+    // In the bar before a section, and in the last bar: its name ("Cho-rus") and the count, a little
+    // early or late, over the clicks and between them.
+    for (const bar of [7, 15, 23]) {
+      say(times[bar * 4] - 0.02, 0.2, 190)
+      say(times[bar * 4] + 0.24, 0.22, 170)
+      for (const beat of [1, 2, 3]) say(times[bar * 4 + beat] + (beat - 2) * 0.03, 0.25, 180 + beat * 15)
+    }
+    assert.deepEqual(read(data), { bpm: [bpm], bar1: 0.4, bars: [4] }, `${bpm} BPM`)
+  }
+})
+
+test('eighths for part of the song leave the tempo as it is', () => {
+  const quarters = beats(64, 72, 0.25)
+  // From bar 5 to bar 10, softer and lower ones between the beats.
+  const times = [...quarters, ...quarters.slice(16, 40).map((t) => t + 60 / 72 / 2)].sort((a, b) => a - b)
+  const onBar = new Set(quarters.filter((_, i) => i % 4 === 0))
+  const between = new Set(times.filter((t) => !quarters.includes(t)))
+  const data = new Float32Array(Math.ceil(60 * SR))
+  for (const t of times) for (let k = 0; k < 0.03 * SR; k++) data[Math.round(t * SR) + k] = (between.has(t) ? 0.4 : 0.7) * Math.sin((2 * Math.PI * (onBar.has(t) ? 1500 : between.has(t) ? 800 : 1000) * k) / SR)
+  assert.deepEqual(read(data), { bpm: [72], bar1: 0.25, bars: [4] })
 })
 
 test('a tempo is rounded to a whole number only where it is one', () => {
